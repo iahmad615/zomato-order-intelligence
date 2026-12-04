@@ -5,6 +5,7 @@ from sklearn.metrics import accuracy_score, classification_report, confusion_mat
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score, roc_auc_score
 from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import precision_score, recall_score, f1_score
 
 import pandas as pd
 from pathlib import Path
@@ -72,19 +73,28 @@ print("\n========== FEATURE SELECTION COMPLETED ==========")
 from sklearn.model_selection import train_test_split
 
 # Split dataset into training and testing sets
-X_train, X_test, y_train, y_test = train_test_split(
+X_temp, X_test, y_temp, y_test = train_test_split(
     X,
     y,
     test_size=0.20,
     random_state=42,
     stratify=y
 )
-
+X_train, X_val, y_train, y_val = train_test_split(
+    X_temp,
+    y_temp,
+    test_size=0.25,
+    random_state=42,
+    stratify=y_temp
+)
 print("\n========== TRAIN TEST SPLIT ==========")
 
 print("Training Features:", X_train.shape)
+print("Validation Features:", X_val.shape)
 print("Testing Features:", X_test.shape)
 
+print("\nValidation Target Distribution:")
+print(y_val.value_counts())
 print("\nTraining Target Distribution:")
 print(y_train.value_counts())
 
@@ -122,7 +132,7 @@ preprocessor = ColumnTransformer(
 
 # Fit only on training data
 X_train_processed = preprocessor.fit_transform(X_train)
-
+X_val_processed = preprocessor.transform(X_val)
 # Transform testing data
 X_test_processed = preprocessor.transform(X_test)
 
@@ -173,7 +183,7 @@ logistic_model = LogisticRegression(
 
 # Train the model
 logistic_model.fit(X_train_processed, y_train)
-
+logistic_val_probabilities = logistic_model.predict_proba(X_val_processed)[:, 1]
 # Generate predictions
 logistic_predictions = logistic_model.predict(X_test_processed)
 
@@ -295,3 +305,70 @@ comparison = pd.DataFrame({
 
 print("\n========== MODEL COMPARISON ==========")
 print(comparison.round(4).to_string(index=False))
+# ==========================================
+# THRESHOLD TUNING - VALIDATION DATA
+# ==========================================
+
+threshold_results = []
+
+for threshold in [0.10, 0.15, 0.20, 0.25, 0.30,
+                  0.35, 0.40, 0.45, 0.50, 0.55,
+                  0.60, 0.65, 0.70, 0.75, 0.80]:
+
+    val_predictions = (
+        logistic_val_probabilities >= threshold
+    ).astype(int)
+
+    precision = precision_score(
+        y_val, val_predictions, zero_division=0
+    )
+
+    recall = recall_score(
+        y_val, val_predictions, zero_division=0
+    )
+
+    f1 = f1_score(
+        y_val, val_predictions, zero_division=0
+    )
+
+    threshold_results.append({
+        "Threshold": threshold,
+        "Precision": precision,
+        "Recall": recall,
+        "F1-Score": f1
+    })
+
+threshold_df = pd.DataFrame(threshold_results)
+
+print("\n========== THRESHOLD TUNING RESULTS ==========")
+print(threshold_df.round(4).to_string(index=False))
+# ==========================================
+# FINAL TEST EVALUATION - SELECTED THRESHOLD
+# ==========================================
+
+best_threshold_row = threshold_df.loc[
+    threshold_df["F1-Score"].idxmax()
+]
+
+selected_threshold = best_threshold_row["Threshold"]
+
+logistic_test_probabilities = logistic_model.predict_proba(
+    X_test_processed
+)[:, 1]
+
+logistic_test_predictions = (
+    logistic_test_probabilities >= selected_threshold
+).astype(int)
+
+print("\n========== FINAL TEST EVALUATION ==========")
+
+print("Selected Threshold:", selected_threshold)
+
+print("Accuracy:",
+      accuracy_score(y_test, logistic_test_predictions))
+
+print("\nConfusion Matrix:")
+print(confusion_matrix(y_test, logistic_test_predictions))
+
+print("\nClassification Report:")
+print(classification_report(y_test, logistic_test_predictions))
