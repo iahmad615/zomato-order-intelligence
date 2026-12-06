@@ -1,0 +1,4 @@
+cluster,customer_count,monthly_orders,avg_order_value_inr,promo_share,late_night_share,percentage
+0,338,5.08,647.27,0.15,0.4,18.78
+1,842,3.06,280.62,0.1,0.05,46.78
+2,620,9.01,421.31,0.45,0.1,34.44
