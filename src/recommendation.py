@@ -378,6 +378,98 @@ def evaluate_recommendations(heldout_data):
         )
     }
 
+# ==========================================
+# 8C. POPULARITY BASELINE FUNCTION
+# ==========================================
+
+def evaluate_popularity_baseline(heldout_data):
+
+    precision_scores = []
+    recall_scores = []
+    ndcg_scores = []
+
+    recommended_items = set()
+    evaluated_users = 0
+
+    # Rank restaurants by number of training ratings
+    popularity_scores = (
+        train_data
+        .groupby("restaurant_id")
+        .size()
+        .reindex(restaurant_ids, fill_value=0)
+        .sort_values(ascending=False)
+    )
+
+    for user_id, heldout in heldout_data.groupby("user_id"):
+
+        relevant_items = set(
+            heldout.loc[
+                heldout["rating"] >= RELEVANT_RATING,
+                "restaurant_id"
+            ]
+        )
+
+        if not relevant_items:
+            continue
+
+        # Exclude restaurants already rated by this user
+        rated_items = set(
+            train_data.loc[
+                train_data["user_id"] == user_id,
+                "restaurant_id"
+            ]
+        )
+
+        candidate_items = popularity_scores[
+            ~popularity_scores.index.isin(rated_items)
+        ]
+
+        recommended_list = (
+            candidate_items.head(TOP_N).index.tolist()
+        )
+
+        hits = [
+            1 if item in relevant_items else 0
+            for item in recommended_list
+        ]
+
+        hit_count = sum(hits)
+
+        precision_scores.append(hit_count / TOP_N)
+        recall_scores.append(hit_count / len(relevant_items))
+
+        dcg = sum(
+            hit / np.log2(position + 2)
+            for position, hit in enumerate(hits)
+        )
+
+        ideal_hits = min(len(relevant_items), TOP_N)
+
+        idcg = sum(
+            1 / np.log2(position + 2)
+            for position in range(ideal_hits)
+        )
+
+        ndcg_scores.append(dcg / idcg if idcg else 0)
+
+        recommended_items.update(recommended_list)
+        evaluated_users += 1
+
+    if evaluated_users == 0:
+        raise ValueError(
+            "No users with relevant held-out ratings."
+        )
+
+    return {
+        "evaluated_users": evaluated_users,
+        "precision_at_k": float(np.mean(precision_scores)),
+        "recall_at_k": float(np.mean(recall_scores)),
+        "ndcg_at_k": float(np.mean(ndcg_scores)),
+        "catalog_coverage": (
+            len(recommended_items) / len(restaurant_ids)
+        )
+    }
+
 
 # ==========================================
 # 8A. VALIDATION-BASED WEIGHT SELECTION
@@ -422,7 +514,29 @@ print("Selected content weight:", CONTENT_WEIGHT)
 # ==========================================
 
 test_metrics = evaluate_recommendations(test_data)
+popularity_metrics = evaluate_popularity_baseline(test_data)
 
+baseline_results = pd.DataFrame([
+    {
+        "model": "Hybrid Recommender",
+        **test_metrics
+    },
+    {
+        "model": "Popularity Baseline",
+        **popularity_metrics
+    }
+])
+
+print("\n========== HYBRID VS POPULARITY BASELINE ==========")
+print(baseline_results.to_string(index=False))
+baseline_path = OUTPUT_DIR / "recommendation_baseline_comparison.csv"
+
+baseline_results.to_csv(
+    baseline_path,
+    index=False
+)
+
+print("Baseline comparison saved:", baseline_path)
 precision_at_k = test_metrics["precision_at_k"]
 recall_at_k = test_metrics["recall_at_k"]
 ndcg_at_k = test_metrics["ndcg_at_k"]
@@ -499,6 +613,7 @@ model_artifact = {
     "user_means": user_means,
     "item_means": item_means,
     "restaurant_metadata": restaurant_metadata,
+    "user_cuisine_means": user_cuisine_means,
     "restaurant_ids": restaurant_ids,
     "top_n": TOP_N,
     "relevant_rating_threshold": RELEVANT_RATING,
