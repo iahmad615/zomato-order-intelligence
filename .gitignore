@@ -20,3 +20,5 @@ env/
 # Operating system files
 .DS_Store
 Thumbs.db
+# Runtime prediction logs
+logs/*.jsonl
