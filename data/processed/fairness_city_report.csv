@@ -1,0 +1,6 @@
+city,sample_count,actual_cancelled,actual_cancellation_rate,predicted_cancelled,accuracy,precision,recall,f1_score,false_positive_rate,false_negative_rate
+Bengaluru,483,28,0.058,53,0.8861,0.2453,0.4643,0.321,0.0879,0.5357
+Delhi,470,23,0.0489,46,0.8787,0.1304,0.2609,0.1739,0.0895,0.7391
+Hyderabad,432,32,0.0741,57,0.8681,0.2807,0.5,0.3596,0.1025,0.5
+Mumbai,515,37,0.0718,107,0.8019,0.1963,0.5676,0.2917,0.1799,0.4324
+Pune,495,37,0.0747,72,0.8444,0.2222,0.4324,0.2936,0.1223,0.5676
