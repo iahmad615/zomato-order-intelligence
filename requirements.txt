@@ -4,3 +4,7 @@ scikit-learn
 matplotlib
 joblib
 pytest
+fastapi
+pydantic
+uvicorn
+httpx
