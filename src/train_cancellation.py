@@ -9,7 +9,8 @@ from sklearn.metrics import precision_score, recall_score, f1_score
 
 import pandas as pd
 from pathlib import Path
-
+import joblib
+from sklearn.pipeline import Pipeline
 # Project root directory
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -372,3 +373,26 @@ print(confusion_matrix(y_test, logistic_test_predictions))
 
 print("\nClassification Report:")
 print(classification_report(y_test, logistic_test_predictions))
+# ==========================================
+# SAVE CANCELLATION MODEL
+# ==========================================
+
+cancellation_pipeline = Pipeline([
+    ("preprocessor", preprocessor),
+    ("model", logistic_model)
+])
+
+model_path = BASE_DIR / "models" / "cancellation_model.joblib"
+
+joblib.dump(
+    {
+        "pipeline": cancellation_pipeline,
+        "threshold": float(selected_threshold),
+        "feature_columns": feature_columns
+    },
+    model_path
+)
+
+print("\n========== MODEL SAVED ==========")
+print("Model Path:", model_path)
+print("Selected Threshold:", selected_threshold)
