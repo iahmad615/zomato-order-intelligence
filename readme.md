@@ -255,7 +255,9 @@ Important documents include:
 - `docs/drift_detection.md` — Drift monitoring
 - `docs/fairness_evaluation.md` — Fairness evaluation
 - `docs/rag_system.md` — Customer support RAG
-
+- `docs/customer_segmentation.md` — Customer segmentation
+- `docs/restaurant_recommendation.md` — Restaurant recommendation
+- `docs/anomaly_detection.md` — Anomaly detection
 ## Limitations
 
 - The project uses synthetic data rather than live production data.
