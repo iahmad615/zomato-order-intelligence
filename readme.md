@@ -15,10 +15,11 @@ The system brings together multiple machine learning and data engineering compon
 - Customer segmentation
 - Restaurant recommendation
 - Anomaly detection
-- Data drift monitoring
-- Fairness evaluation
+- Data drift analysis
+- City-wise fairness evaluation
 - Retrieval-Augmented Generation (RAG) for customer support
 - FastAPI-based prediction services
+- Prediction monitoring and JSONL logging
 - Automated testing
 
 **Note:** This is an educational capstone project using synthetic data. It is not an official Zomato product and does not use live Zomato customer or operational data.
@@ -76,12 +77,18 @@ zomato-order-intelligence/
 │   └── train_eta.py
 │
 ├── tests/
+│   ├── test_anomaly_detection.py
 │   ├── test_api.py
 │   ├── test_data.py
+│   ├── test_drift.py
+│   ├── test_fairness.py
+│   ├── test_monitoring.py
 │   └── test_support_rag.py
 │
 ├── logs/
 ├── notebooks/
+├── .gitignore
+├── .python-version
 ├── requirements.txt
 ├── requirements-lock.txt
 └── readme.md
@@ -92,12 +99,14 @@ zomato-order-intelligence/
 - **Language:** Python 3.12
 - **Data Processing:** Pandas, NumPy
 - **Machine Learning:** Scikit-learn
+- **Statistical Analysis:** SciPy
 - **Visualization:** Matplotlib
 - **Model Persistence:** Joblib
 - **API Development:** FastAPI, Pydantic
 - **API Server:** Uvicorn
 - **Testing:** Pytest, HTTPX
 - **Version Control:** Git and GitHub
+- **Deployment:** Render
 
 ## Installation and Setup
 
@@ -133,7 +142,7 @@ Install the project's required packages:
 python -m pip install -r requirements.txt
 ```
 
-For a reproducible installation using the recorded package versions:
+For a reproducible installation using recorded package versions:
 
 ```powershell
 python -m pip install -r requirements-lock.txt
@@ -168,7 +177,7 @@ The ETA prediction system estimates food delivery time using order, restaurant, 
 
 ### 4. Cancellation Risk Prediction
 
-The cancellation model estimates the probability of an order being cancelled.
+The cancellation model estimates the probability of an order being cancelled using order-related features.
 
 ### 5. Customer Segmentation
 
@@ -176,23 +185,60 @@ K-Means clustering identifies customer groups based on ordering behavior and pur
 
 ### 6. Restaurant Recommendation
 
-A hybrid recommendation approach combines collaborative filtering and content-based preferences.
+A hybrid recommendation approach combines collaborative filtering and content-based preferences to generate restaurant recommendations.
 
 ### 7. Anomaly Detection
 
-The anomaly detection component identifies unusual patterns in order data.
+The anomaly detection component uses an Isolation Forest pipeline to identify unusual patterns in the historical order dataset.
 
-### 8. Data Drift Monitoring
+It generates anomaly scores, labels, and a report for offline analysis. It is not currently a real-time anomaly detection service.
 
-The drift module monitors changes in incoming data distributions.
+### 8. Data Drift Analysis
+
+The drift module compares chronological reference and current portions of the historical dataset using statistical tests.
+
+It applies the Kolmogorov-Smirnov test for numerical features and Chi-Square testing for categorical features, followed by Benjamini-Hochberg multiple-testing correction.
+
+The module generates an offline drift report. It does not currently monitor live prediction traffic.
 
 ### 9. Fairness Evaluation
 
-The fairness evaluation module compares model performance across different city groups.
+The fairness evaluation module compares cancellation model performance across five city groups:
+
+- Bengaluru
+- Delhi
+- Hyderabad
+- Mumbai
+- Pune
+
+Evaluation metrics include:
+
+- Accuracy
+- Precision
+- Recall
+- F1-score
+- False Positive Rate
+- False Negative Rate
+
+Performance differences across cities are reported for analysis. These differences should not be interpreted as definitive proof of bias without further investigation.
 
 ### 10. Customer Support RAG
 
-The RAG system retrieves relevant information from a synthetic support knowledge base and generates customer support answers.
+The Retrieval-Augmented Generation system retrieves relevant information from a synthetic customer support knowledge base to support customer query answering.
+
+## Prediction Monitoring
+
+The monitoring module validates model predictions and records prediction events in JSONL format.
+
+It supports:
+
+- Prediction validation
+- ETA prediction checks
+- Cancellation label validation
+- JSON-safe input and output logging
+- Monitoring summaries
+
+The FastAPI prediction endpoints are connected to the logging module.
 
 ## FastAPI Application
 
@@ -233,7 +279,7 @@ The Zomato Order Intelligence API is deployed on Render.
 
 ### Deployment Verification
 
-The following live API checks returned successful HTTP 200 responses:
+The following endpoints have been successfully verified:
 
 | Endpoint | Verification |
 |---|---|
@@ -247,7 +293,8 @@ The following live API checks returned successful HTTP 200 responses:
 
 **API Framework:** FastAPI
 
-Note: The deployed application uses synthetic educational data. Successful API responses do not establish real-world model performance.
+Note: The deployed application uses synthetic educational data. Successful API responses do not establish real-world model performance. Free hosting services may experience cold starts after periods of inactivity.
+
 ## Testing
 
 Run the complete automated test suite:
@@ -256,21 +303,51 @@ Run the complete automated test suite:
 python -m pytest tests/ -v
 ```
 
-Run individual test modules:
+### Individual Test Modules
+
+**API tests**
 
 ```powershell
 python -m pytest tests/test_api.py -v
 ```
 
+**Data validation tests**
+
 ```powershell
 python -m pytest tests/test_data.py -v
 ```
+
+**Support RAG tests**
 
 ```powershell
 python -m pytest tests/test_support_rag.py -v
 ```
 
-Compile source and test files:
+**Anomaly detection tests**
+
+```powershell
+python -m pytest tests/test_anomaly_detection.py -v
+```
+
+**Drift analysis tests**
+
+```powershell
+python -m pytest tests/test_drift.py -v
+```
+
+**Fairness evaluation tests**
+
+```powershell
+python -m pytest tests/test_fairness.py -v
+```
+
+**Monitoring tests**
+
+```powershell
+python -m pytest tests/test_monitoring.py -v
+```
+
+### Code Compilation Check
 
 ```powershell
 python -m compileall -q src tests
@@ -287,7 +364,7 @@ The project generates several outputs, including:
 - Recommendation evaluation results
 - Anomaly detection reports
 - Data drift reports
-- Fairness evaluation reports
+- City-wise fairness reports
 - RAG evaluation results
 - Prediction monitoring logs
 
@@ -313,11 +390,14 @@ Important documents include:
 - The dataset is synthetic and intended for educational purposes.
 - Model performance on synthetic data may not represent real-world performance.
 - The project does not connect to live Zomato systems.
-- Production deployment would require real operational data, security controls, monitoring, and further validation.
+- Anomaly detection and drift analysis currently operate on historical datasets rather than continuous production streams.
+- Fairness metrics can vary across cities and require further investigation before drawing conclusions about bias.
+- Prediction logs provide basic monitoring, not a complete production observability system.
+- Production deployment would require real operational data, security controls, privacy safeguards, continuous monitoring, and further validation.
 
 ## Project Status
 
-The project integrates data processing, multiple machine learning components, model evaluation, monitoring, customer support RAG, API development, and automated testing.
+The project integrates data processing, multiple machine learning components, model evaluation, offline monitoring and fairness analysis, customer support RAG, prediction logging, API development, automated testing, and cloud deployment.
 
 It is an educational end-to-end Machine Learning and MLOps capstone project.
 
