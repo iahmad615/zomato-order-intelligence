@@ -82,23 +82,22 @@ zomato-order-intelligence/
 │
 ├── logs/
 ├── notebooks/
-├── config.yaml
 ├── requirements.txt
+├── requirements-lock.txt
 └── readme.md
 ```
 
 ## Technology Stack
 
-- Python 3.12
-- Pandas and NumPy
-- Scikit-learn
-- Matplotlib
-- Joblib
-- FastAPI
-- Pydantic
-- Uvicorn
-- Pytest
-- HTTPX
+- **Language:** Python 3.12
+- **Data Processing:** Pandas, NumPy
+- **Machine Learning:** Scikit-learn
+- **Visualization:** Matplotlib
+- **Model Persistence:** Joblib
+- **API Development:** FastAPI, Pydantic
+- **API Server:** Uvicorn
+- **Testing:** Pytest, HTTPX
+- **Version Control:** Git and GitHub
 
 ## Installation and Setup
 
@@ -106,27 +105,41 @@ zomato-order-intelligence/
 
 ```bash
 git clone https://github.com/iahmad615/zomato-order-intelligence.git
+```
 
+### 2. Navigate to the project directory
+
+```bash
 cd zomato-order-intelligence
 ```
 
-### 2. Create a virtual environment
-
-Windows PowerShell:
+### 3. Create a virtual environment
 
 ```powershell
 python -m venv .venv
+```
 
+### 4. Activate the virtual environment
+
+```powershell
 .\.venv\Scripts\Activate.ps1
 ```
 
-### 3. Install dependencies
+### 5. Install dependencies
+
+Install the project's required packages:
 
 ```powershell
 python -m pip install -r requirements.txt
 ```
 
-### 4. Verify installation
+For a reproducible installation using the recorded package versions:
+
+```powershell
+python -m pip install -r requirements-lock.txt
+```
+
+### 6. Verify installation
 
 ```powershell
 python -m pip check
@@ -134,94 +147,101 @@ python -m pip check
 
 ## Machine Learning Components
 
-### 1. ETA Prediction
+### 1. Exploratory Data Analysis
 
-Predicts estimated food delivery time using order, restaurant preparation, weather, and other operational features.
+EDA explores the generated order dataset through statistical summaries, data quality checks, and visualizations.
 
-Model documentation: `docs/model_card_eta.md`
+### 2. Data Cleaning and Feature Engineering
 
-### 2. Cancellation Risk Prediction
+The data pipeline handles:
 
-Estimates the probability of an order being cancelled using order characteristics and a classification pipeline.
+- Duplicate records
+- Missing values
+- Invalid values
+- City name standardization
+- Feature creation
+- Data validation
 
-Model documentation: `docs/model_card_cancel_risk.md`
+### 3. ETA Prediction
 
-### 3. Customer Segmentation
+The ETA prediction system estimates food delivery time using order, restaurant, and delivery-related features.
 
-Uses clustering to identify customer groups based on purchasing and ordering behaviour.
+### 4. Cancellation Risk Prediction
 
-Documentation: `docs/customer_segmentation.md`
+The cancellation model estimates the probability of an order being cancelled.
 
-### 4. Restaurant Recommendation
+### 5. Customer Segmentation
 
-Implements collaborative and content-based recommendation techniques to suggest restaurants.
+K-Means clustering identifies customer groups based on ordering behavior and purchasing patterns.
 
-Documentation: `docs/restaurant_recommendation.md`
+### 6. Restaurant Recommendation
 
-### 5. Anomaly Detection
+A hybrid recommendation approach combines collaborative filtering and content-based preferences.
 
-Identifies unusual patterns in food delivery order data.
+### 7. Anomaly Detection
 
-Documentation: `docs/anomaly_detection.md`
+The anomaly detection component identifies unusual patterns in order data.
 
-### 6. Data Drift Monitoring
+### 8. Data Drift Monitoring
 
-Evaluates changes in data distributions using statistical techniques.
+The drift module monitors changes in incoming data distributions.
 
-Documentation: `docs/drift_detection.md`
+### 9. Fairness Evaluation
 
-### 7. Fairness Evaluation
+The fairness evaluation module compares model performance across different city groups.
 
-Examines model performance across city-based groups.
+### 10. Customer Support RAG
 
-Documentation: `docs/fairness_evaluation.md`
+The RAG system retrieves relevant information from a synthetic support knowledge base and generates customer support answers.
 
-### 8. Customer Support RAG
+## FastAPI Application
 
-Retrieves relevant policy information and generates support answers using a knowledge base.
+The project provides a FastAPI application for serving machine learning predictions.
 
-Documentation: `docs/rag_system.md`
+### Start the API
 
-## Running the API
-
-The project provides a FastAPI application for machine learning predictions.
-
-Start the API from the repository root:
-
-```powershell
-python -m uvicorn src.api:app --host 127.0.0.1 --port 8000
-```
-
-If port 8000 is already occupied, use:
+Run from the project root:
 
 ```powershell
-python -m uvicorn src.api:app --host 127.0.0.1 --port 8001
+python -m uvicorn src.api:app --reload --port 8000
 ```
 
-### API Endpoints
+### API Documentation
+
+After starting the API, open:
+
+- Swagger UI: http://127.0.0.1:8000/docs
+- ReDoc: http://127.0.0.1:8000/redoc
+
+### Available Endpoints
 
 | Method | Endpoint | Description |
 |---|---|---|
-| GET | `/` | API status |
+| GET | `/` | API information |
 | GET | `/health` | Health check |
-| POST | `/predict/eta` | Predict delivery time |
-| POST | `/predict/cancellation` | Predict cancellation risk |
-
-### Interactive API Documentation
-
-Once the API is running, open:
-
-- Swagger UI: `http://127.0.0.1:8000/docs`
-- OpenAPI schema: `http://127.0.0.1:8000/openapi.json`
-
-Replace port `8000` with `8001` if using the alternate port.
+| POST | `/predict/eta` | Delivery time prediction |
+| POST | `/predict/cancellation` | Cancellation risk prediction |
 
 ## Testing
 
-Run the complete test suite:
+Run the complete automated test suite:
 
 ```powershell
 python -m pytest tests/ -v
+```
+
+Run individual test modules:
+
+```powershell
+python -m pytest tests/test_api.py -v
+```
+
+```powershell
+python -m pytest tests/test_data.py -v
+```
+
+```powershell
+python -m pytest tests/test_support_rag.py -v
 ```
 
 Compile source and test files:
@@ -232,45 +252,51 @@ python -m compileall -q src tests
 
 ## Generated Outputs
 
-The `data/processed/` directory contains generated analytical and evaluation outputs, including:
+The project generates several outputs, including:
 
-- Cleaned order data
-- Customer segmentation results
-- Anomaly detection results
-- Drift reports
+- Cleaned order datasets
+- EDA visualizations and summaries
+- Trained machine learning models
+- Customer segmentation reports
+- Recommendation evaluation results
+- Anomaly detection reports
+- Data drift reports
 - Fairness evaluation reports
 - RAG evaluation results
-- Restaurant recommendation evaluation results
+- Prediction monitoring logs
 
 ## Documentation
 
-Detailed technical documentation is available in the `docs/` directory.
+Detailed project documentation is available in the `docs/` directory.
 
 Important documents include:
 
-- `docs/decisions.md` — Project decisions
-- `docs/eda_summary.md` — Exploratory data analysis
-- `docs/model_card_eta.md` — ETA model documentation
-- `docs/model_card_cancel_risk.md` — Cancellation model documentation
-- `docs/drift_detection.md` — Drift monitoring
-- `docs/fairness_evaluation.md` — Fairness evaluation
-- `docs/rag_system.md` — Customer support RAG
-- `docs/customer_segmentation.md` — Customer segmentation
-- `docs/restaurant_recommendation.md` — Restaurant recommendation
-- `docs/anomaly_detection.md` — Anomaly detection
+- [Exploratory Data Analysis](docs/eda_summary.md)
+- [ETA Model Card](docs/model_card_eta.md)
+- [Cancellation Risk Model Card](docs/model_card_cancel_risk.md)
+- [Customer Segmentation](docs/customer_segmentation.md)
+- [Restaurant Recommendation](docs/restaurant_recommendation.md)
+- [Anomaly Detection](docs/anomaly_detection.md)
+- [Data Drift Detection](docs/drift_detection.md)
+- [Fairness Evaluation](docs/fairness_evaluation.md)
+- [Customer Support RAG](docs/rag_system.md)
+- [Project Decisions](docs/decisions.md)
+
 ## Limitations
 
-- The project uses synthetic data rather than live production data.
-- Model results are dependent on the generated dataset and evaluation methodology.
-- API predictions depend on the availability of the saved model artifacts.
-- This project is intended for educational and demonstration purposes, not production deployment.
+- The dataset is synthetic and intended for educational purposes.
+- Model performance on synthetic data may not represent real-world performance.
+- The project does not connect to live Zomato systems.
+- Production deployment would require real operational data, security controls, monitoring, and further validation.
 
 ## Project Status
 
-This repository represents an integrated machine learning and MLOps capstone covering data preparation, model development, evaluation, monitoring, API integration, and documentation.
+The project integrates data processing, multiple machine learning components, model evaluation, monitoring, customer support RAG, API development, and automated testing.
 
-For implementation details, refer to the source code and technical documentation in the repository.
+It is an educational end-to-end Machine Learning and MLOps capstone project.
 
 ## Author
 
-Machine Learning and MLOps Capstone Project.
+**Project by:** I Ahmad
+
+**GitHub:** https://github.com/iahmad615
