@@ -6,7 +6,7 @@ import pandas as pd
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
-
+from src.monitoring import log_prediction
 
 # ==========================================
 # 1. LOAD PROJECT MODELS
@@ -123,6 +123,11 @@ def predict_eta(request: ETAPredictionRequest):
                 detail="ETA model returned an invalid prediction"
             )
 
+        log_prediction(
+            model_name="eta",
+            input_data=request.model_dump(),
+            prediction=prediction
+        )
         return {
             "status": "success",
             "model": "eta_order_placement",
@@ -164,7 +169,11 @@ def predict_cancellation(request: CancellationPredictionRequest):
             "cancelled" if predicted_label == 1
             else "not_cancelled"
         )
-
+        log_prediction(
+            model_name="cancellation",
+            input_data=request.model_dump(),
+            prediction=predicted_label
+        )
         return {
             "status": "success",
             "model": "cancellation_logistic_regression",
