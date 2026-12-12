@@ -222,6 +222,32 @@ After starting the API, open:
 | POST | `/predict/eta` | Delivery time prediction |
 | POST | `/predict/cancellation` | Cancellation risk prediction |
 
+## Live Deployment
+
+The Zomato Order Intelligence API is deployed on Render.
+
+- **Live API:** https://zomato-order-intelligence.onrender.com
+- **Swagger Documentation:** https://zomato-order-intelligence.onrender.com/docs
+- **OpenAPI Schema:** https://zomato-order-intelligence.onrender.com/openapi.json
+- **Health Check:** https://zomato-order-intelligence.onrender.com/health
+
+### Deployment Verification
+
+The following live API checks returned successful HTTP 200 responses:
+
+| Endpoint | Verification |
+|---|---|
+| `GET /health` | Passed |
+| `POST /predict/eta` | Passed |
+| `POST /predict/cancellation` | Passed |
+
+**Deployment Platform:** Render
+
+**Application Server:** Uvicorn
+
+**API Framework:** FastAPI
+
+Note: The deployed application uses synthetic educational data. Successful API responses do not establish real-world model performance.
 ## Testing
 
 Run the complete automated test suite:
