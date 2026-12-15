@@ -8,10 +8,14 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 LOG_DIR = PROJECT_ROOT / "logs"
 LOG_FILE = LOG_DIR / "prediction_logs.jsonl"
+
+
 def make_json_safe(value):
     """Convert non-finite numbers into JSON-safe values."""
+
     if hasattr(value, "tolist"):
         return make_json_safe(value.tolist())
+
     if isinstance(value, float) and not math.isfinite(value):
         return None
 
@@ -22,20 +26,30 @@ def make_json_safe(value):
         }
 
     if isinstance(value, (list, tuple)):
-        return [make_json_safe(item) for item in value]
+        return [
+            make_json_safe(item)
+            for item in value
+        ]
 
     return value
+
 
 def validate_prediction(model_name, prediction):
     """Validate a prediction record before logging."""
 
     errors = []
 
-    if not model_name or not isinstance(model_name, str):
+    if not isinstance(model_name, str) or model_name not in (
+        "eta",
+        "cancellation"
+    ):
         errors.append("Invalid model name")
 
     if prediction is None:
         errors.append("Prediction cannot be None")
+
+    elif isinstance(prediction, bool):
+        errors.append("Prediction must be numeric")
 
     elif isinstance(prediction, (int, float)):
         if not math.isfinite(prediction):
@@ -64,9 +78,8 @@ def log_prediction(model_name, input_data, prediction):
     record = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "model_name": model_name,
-      "input": make_json_safe(input_data),
-      "prediction": make_json_safe(prediction),
-
+        "input": input_data,
+        "prediction": prediction,
         "is_valid": len(errors) == 0,
         "validation_errors": errors
     }
@@ -74,7 +87,9 @@ def log_prediction(model_name, input_data, prediction):
     LOG_DIR.mkdir(parents=True, exist_ok=True)
 
     with LOG_FILE.open("a", encoding="utf-8") as file:
-        file.write(json.dumps(record, allow_nan=False) + "\n")
+        file.write(
+            json.dumps(record, allow_nan=False) + "\n"
+        )
 
     return record
 
@@ -109,7 +124,9 @@ def get_monitoring_summary():
                 invalid += 1
 
             model_name = record["model_name"]
-            model_counts[model_name] = model_counts.get(model_name, 0) + 1
+            model_counts[model_name] = (
+                model_counts.get(model_name, 0) + 1
+            )
 
     return {
         "total_predictions": total,
