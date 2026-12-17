@@ -96,39 +96,16 @@ print((clean_orders["distance_km"] < 0).sum())
 print("\nTotal Missing Distance Values Now:")
 print(clean_orders["distance_km"].isnull().sum())
 # ==========================================
-# STEP 5: FILL MISSING VALUES
+# STEP 5: PRESERVE MISSING VALUES
 # ==========================================
 
-print("\n========== FILLING MISSING VALUES ==========")
+print("\n========== MISSING VALUE SUMMARY ==========")
 
-# Fill numerical columns using median
-numerical_columns = [
-    "distance_km",
-    "prep_time_min",
-    "rider_load"
-]
+# Preserve missing values in the processed dataset.
+# Model-specific imputers must be fitted only on training data.
+# Do not calculate dataset-wide medians or modes here.
 
-for column in numerical_columns:
-    median_value = clean_orders[column].median()
-
-    clean_orders[column] = clean_orders[column].fillna(
-        median_value
-    )
-
-    print(f"{column} filled with median: {median_value}")
-
-# Fill weather using mode
-weather_mode = clean_orders["weather"].mode()[0]
-
-clean_orders["weather"] = clean_orders["weather"].fillna(
-    weather_mode
-)
-
-print(f"\nWeather filled with mode: {weather_mode}")
-
-# Verify missing values
-print("\nMissing Values After Filling:")
-
+print("\nMissing Values Preserved for Model Pipelines:")
 print(clean_orders.isnull().sum())
 
 print("\nTotal Missing Values:")
@@ -203,7 +180,6 @@ print(clean_orders["city"].nunique())
 # Standardize city names
 clean_orders["city"] = (
     clean_orders["city"]
-    .astype(str)
     .str.strip()
     .str.lower()
     .replace({
@@ -230,7 +206,6 @@ print("\n========== CATEGORY STANDARDIZATION ==========")
 # Standardize payment mode
 clean_orders["payment_mode"] = (
     clean_orders["payment_mode"]
-    .astype(str)
     .str.strip()
     .str.lower()
 )
@@ -238,7 +213,6 @@ clean_orders["payment_mode"] = (
 # Standardize weather
 clean_orders["weather"] = (
     clean_orders["weather"]
-    .astype(str)
     .str.strip()
     .str.lower()
 )
@@ -248,7 +222,7 @@ print("\nPayment Modes:")
 print(sorted(clean_orders["payment_mode"].unique()))
 
 print("\nWeather Categories:")
-print(sorted(clean_orders["weather"].unique()))
+print(sorted(clean_orders["weather"].dropna().unique()))
 
 # Display category counts
 print("\nPayment Mode Counts:")
@@ -341,8 +315,8 @@ clean_orders["order_day"] = (
 
 # Identify weekend orders
 clean_orders["is_weekend"] = (
-    clean_orders["order_day"] >= 5
-).astype(int)
+    clean_orders["order_day"].ge(5).astype("Int64")
+)
 
 print("\nNew Features Created:")
 print([
@@ -374,6 +348,9 @@ clean_orders["order_month"] = (
 
 # Categorize order time
 def categorize_time(hour):
+
+    if pd.isna(hour):
+        return float("nan")
 
     if 5 <= hour < 12:
         return "Morning"

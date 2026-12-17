@@ -6,9 +6,10 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score, roc_auc_score
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import precision_score, recall_score, f1_score
-
+from sklearn.impute import SimpleImputer
 import pandas as pd
 from pathlib import Path
+
 import joblib
 from sklearn.pipeline import Pipeline
 # Project root directory
@@ -124,10 +125,24 @@ categorical_features = [
 ]
 
 # Create preprocessing transformer
+numerical_pipeline = Pipeline(
+    steps=[
+        ("imputer", SimpleImputer(strategy="median")),
+        ("scaler", StandardScaler())
+    ]
+)
+
+categorical_pipeline = Pipeline(
+    steps=[
+        ("imputer", SimpleImputer(strategy="most_frequent")),
+        ("encoder", OneHotEncoder(handle_unknown="ignore"))
+    ]
+)
+
 preprocessor = ColumnTransformer(
     transformers=[
-        ("num", StandardScaler(), numerical_features),
-        ("cat", OneHotEncoder(handle_unknown="ignore"), categorical_features)
+        ("num", numerical_pipeline, numerical_features),
+        ("cat", categorical_pipeline, categorical_features)
     ]
 )
 
@@ -145,241 +160,203 @@ print("Testing Data Shape:", X_test_processed.shape)
 print("\nPreprocessing Completed Successfully!")
 
 # Create baseline model
-baseline_model = DummyClassifier(strategy="most_frequent")
 
-# Train baseline model
+# ==========================================
+# MODEL TRAINING AND VALIDATION COMPARISON
+# ==========================================
+
+# Baseline model (for final reference only)
+baseline_model = DummyClassifier(strategy="most_frequent")
 baseline_model.fit(X_train_processed, y_train)
 
-# Generate predictions
-baseline_predictions = baseline_model.predict(X_test_processed)
-
-# Evaluate baseline model
-print("\n========== BASELINE MODEL RESULTS ==========")
-
-print(
-    "Accuracy:",
-    round(accuracy_score(y_test, baseline_predictions), 4)
-)
-
-print("\nConfusion Matrix:")
-print(confusion_matrix(y_test, baseline_predictions))
-
-print("\nClassification Report:")
-print(
-    classification_report(
-        y_test,
-        baseline_predictions,
-        zero_division=0
+# Candidate models
+candidate_models = {
+    "Logistic Regression": LogisticRegression(
+        max_iter=1000,
+        class_weight="balanced",
+        random_state=42
+    ),
+    "Random Forest": RandomForestClassifier(
+        n_estimators=300,
+        max_features="sqrt",
+        min_samples_leaf=3,
+        class_weight="balanced",
+        random_state=42,
+        n_jobs=-1
     )
-)
+}
 
-print("\n========== BASELINE EVALUATION COMPLETED ==========")
+validation_results = []
+trained_models = {}
+validation_probabilities = {}
 
-# Create Logistic Regression model
-logistic_model = LogisticRegression(
-    max_iter=1000,
-    class_weight="balanced",
-    random_state=42
-)
+# Train and compare using VALIDATION data only
+for model_name, model in candidate_models.items():
 
-# Train the model
-logistic_model.fit(X_train_processed, y_train)
-logistic_val_probabilities = logistic_model.predict_proba(X_val_processed)[:, 1]
-# Generate predictions
-logistic_predictions = logistic_model.predict(X_test_processed)
+    model.fit(X_train_processed, y_train)
 
-# Evaluate model
-print("\n========== LOGISTIC REGRESSION RESULTS ==========")
+    val_probabilities = model.predict_proba(
+        X_val_processed
+    )[:, 1]
 
-print(
-    "Accuracy:",
-    round(accuracy_score(y_test, logistic_predictions), 4)
-)
+    trained_models[model_name] = model
+    validation_probabilities[model_name] = val_probabilities
 
-print("\nConfusion Matrix:")
-print(confusion_matrix(y_test, logistic_predictions))
+    validation_results.append({
+        "Model": model_name,
+        "Average Precision": average_precision_score(
+            y_val, val_probabilities
+        ),
+        "ROC-AUC": roc_auc_score(
+            y_val, val_probabilities
+        )
+    })
 
-print("\nClassification Report:")
-print(
-    classification_report(
-        y_test,
-        logistic_predictions,
-        zero_division=0
-    )
-)
+validation_comparison = pd.DataFrame(validation_results)
 
-print("\n========== LOGISTIC REGRESSION COMPLETED ==========")
-# Get cancellation probabilities
-logistic_probabilities = logistic_model.predict_proba(
-    X_test_processed
-)[:, 1]
+print("\n========== VALIDATION MODEL COMPARISON ==========")
+print(validation_comparison.round(4).to_string(index=False))
 
-# Calculate ranking metrics
-average_precision = average_precision_score(
-    y_test,
-    logistic_probabilities
-)
+# Select model using validation Average Precision
+best_model_name = validation_comparison.loc[
+    validation_comparison["Average Precision"].idxmax(),
+    "Model"
+]
 
-roc_auc = roc_auc_score(
-    y_test,
-    logistic_probabilities
-)
+selected_model = trained_models[best_model_name]
+selected_val_probabilities = validation_probabilities[
+    best_model_name
+]
 
-print("\n========== PROBABILITY-BASED EVALUATION ==========")
+print("\nSelected Model:", best_model_name)
 
-print("Average Precision (AP):", round(average_precision, 4))
-print("ROC-AUC:", round(roc_auc, 4))
-
-print("\n========== EVALUATION COMPLETED ==========")
-
-# Create Random Forest model
-random_forest_model = RandomForestClassifier(
-    n_estimators=300,
-    max_features="sqrt",
-    min_samples_leaf=3,
-    class_weight="balanced",
-    random_state=42,
-    n_jobs=-1
-)
-
-# Train the model
-random_forest_model.fit(X_train_processed, y_train)
-
-# Generate predictions
-rf_predictions = random_forest_model.predict(X_test_processed)
-
-# Generate cancellation probabilities
-rf_probabilities = random_forest_model.predict_proba(
-    X_test_processed
-)[:, 1]
-
-# Evaluate model
-print("\n========== RANDOM FOREST RESULTS ==========")
-
-print(
-    "Accuracy:",
-    round(accuracy_score(y_test, rf_predictions), 4)
-)
-
-print("\nConfusion Matrix:")
-print(confusion_matrix(y_test, rf_predictions))
-
-print("\nClassification Report:")
-print(
-    classification_report(
-        y_test,
-        rf_predictions,
-        zero_division=0
-    )
-)
-
-print(
-    "\nAverage Precision:",
-    round(average_precision_score(y_test, rf_probabilities), 4)
-)
-
-print(
-    "ROC-AUC:",
-    round(roc_auc_score(y_test, rf_probabilities), 4)
-)
-
-print("\n========== RANDOM FOREST COMPLETED ==========")
 # ==========================================
-# MODEL COMPARISON
-# ==========================================
-
-comparison = pd.DataFrame({
-    "Model": ["Logistic Regression", "Random Forest"],
-    "Accuracy": [
-        accuracy_score(y_test, logistic_predictions),
-        accuracy_score(y_test, rf_predictions)
-    ],
-    "Average Precision": [
-        average_precision_score(y_test, logistic_probabilities),
-        average_precision_score(y_test, rf_probabilities)
-    ],
-    "ROC-AUC": [
-        roc_auc_score(y_test, logistic_probabilities),
-        roc_auc_score(y_test, rf_probabilities)
-    ]
-})
-
-print("\n========== MODEL COMPARISON ==========")
-print(comparison.round(4).to_string(index=False))
-# ==========================================
-# THRESHOLD TUNING - VALIDATION DATA
+# THRESHOLD TUNING - VALIDATION DATA ONLY
 # ==========================================
 
 threshold_results = []
 
-for threshold in [0.10, 0.15, 0.20, 0.25, 0.30,
-                  0.35, 0.40, 0.45, 0.50, 0.55,
-                  0.60, 0.65, 0.70, 0.75, 0.80]:
+for threshold in [
+    0.10, 0.15, 0.20, 0.25, 0.30,
+    0.35, 0.40, 0.45, 0.50, 0.55,
+    0.60, 0.65, 0.70, 0.75, 0.80
+]:
 
     val_predictions = (
-        logistic_val_probabilities >= threshold
+        selected_val_probabilities >= threshold
     ).astype(int)
-
-    precision = precision_score(
-        y_val, val_predictions, zero_division=0
-    )
-
-    recall = recall_score(
-        y_val, val_predictions, zero_division=0
-    )
-
-    f1 = f1_score(
-        y_val, val_predictions, zero_division=0
-    )
 
     threshold_results.append({
         "Threshold": threshold,
-        "Precision": precision,
-        "Recall": recall,
-        "F1-Score": f1
+        "Precision": precision_score(
+            y_val, val_predictions, zero_division=0
+        ),
+        "Recall": recall_score(
+            y_val, val_predictions, zero_division=0
+        ),
+        "F1-Score": f1_score(
+            y_val, val_predictions, zero_division=0
+        )
     })
 
 threshold_df = pd.DataFrame(threshold_results)
 
-print("\n========== THRESHOLD TUNING RESULTS ==========")
+print("\n========== VALIDATION THRESHOLD RESULTS ==========")
 print(threshold_df.round(4).to_string(index=False))
-# ==========================================
-# FINAL TEST EVALUATION - SELECTED THRESHOLD
-# ==========================================
 
 best_threshold_row = threshold_df.loc[
     threshold_df["F1-Score"].idxmax()
 ]
 
-selected_threshold = best_threshold_row["Threshold"]
+selected_threshold = float(best_threshold_row["Threshold"])
 
-logistic_test_probabilities = logistic_model.predict_proba(
+print("\nSelected Threshold:", selected_threshold)
+
+# ==========================================
+# FINAL TEST EVALUATION - ONCE ONLY
+# ==========================================
+
+test_probabilities = selected_model.predict_proba(
     X_test_processed
 )[:, 1]
 
-logistic_test_predictions = (
-    logistic_test_probabilities >= selected_threshold
+test_predictions = (
+    test_probabilities >= selected_threshold
 ).astype(int)
 
 print("\n========== FINAL TEST EVALUATION ==========")
 
+print("Selected Model:", best_model_name)
 print("Selected Threshold:", selected_threshold)
 
-print("Accuracy:",
-      accuracy_score(y_test, logistic_test_predictions))
+print(
+    "Accuracy:",
+    round(accuracy_score(y_test, test_predictions), 4)
+)
+
+print(
+    "Average Precision:",
+    round(average_precision_score(y_test, test_probabilities), 4)
+)
+
+print(
+    "ROC-AUC:",
+    round(roc_auc_score(y_test, test_probabilities), 4)
+)
+
+print(
+    "Precision:",
+    round(precision_score(y_test, test_predictions, zero_division=0), 4)
+)
+
+print(
+    "Recall:",
+    round(recall_score(y_test, test_predictions, zero_division=0), 4)
+)
+
+print(
+    "F1-Score:",
+    round(f1_score(y_test, test_predictions, zero_division=0), 4)
+)
 
 print("\nConfusion Matrix:")
-print(confusion_matrix(y_test, logistic_test_predictions))
+print(confusion_matrix(y_test, test_predictions))
 
 print("\nClassification Report:")
-print(classification_report(y_test, logistic_test_predictions))
+print(
+    classification_report(
+        y_test,
+        test_predictions,
+        zero_division=0
+    )
+)
+
+# Baseline evaluation for reference
+baseline_predictions = baseline_model.predict(X_test_processed)
+
+print("\n========== BASELINE TEST RESULTS ==========")
+print(
+    "Baseline Accuracy:",
+    round(accuracy_score(y_test, baseline_predictions), 4)
+)
+print(
+    "Baseline Average Precision:",
+    round(
+        average_precision_score(
+            y_test,
+            baseline_model.predict_proba(X_test_processed)[:, 1]
+        ),
+        4
+    )
+)
+
 # ==========================================
-# SAVE CANCELLATION MODEL
+# SAVE SELECTED CANCELLATION MODEL
 # ==========================================
 
 cancellation_pipeline = Pipeline([
     ("preprocessor", preprocessor),
-    ("model", logistic_model)
+    ("model", selected_model)
 ])
 
 model_path = BASE_DIR / "models" / "cancellation_model.joblib"
@@ -387,7 +364,7 @@ model_path = BASE_DIR / "models" / "cancellation_model.joblib"
 joblib.dump(
     {
         "pipeline": cancellation_pipeline,
-        "threshold": float(selected_threshold),
+        "threshold": selected_threshold,
         "feature_columns": feature_columns
     },
     model_path
@@ -395,4 +372,5 @@ joblib.dump(
 
 print("\n========== MODEL SAVED ==========")
 print("Model Path:", model_path)
+print("Selected Model:", best_model_name)
 print("Selected Threshold:", selected_threshold)

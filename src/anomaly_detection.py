@@ -13,7 +13,7 @@ import pandas as pd
 from sklearn.ensemble import IsolationForest
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
-
+from sklearn.impute import SimpleImputer
 
 # ==========================================
 # 1. PROJECT PATHS AND CONFIGURATION
@@ -68,8 +68,6 @@ if missing_columns:
         f"Required feature columns missing: {missing_columns}"
     )
 
-if df[FEATURES].isnull().any().any():
-    raise ValueError("Missing values found in selected features.")
 
 X = df[FEATURES].copy()
 
@@ -83,6 +81,7 @@ print("Features used:", len(FEATURES))
 # ==========================================
 
 pipeline = Pipeline([
+    ("imputer", SimpleImputer(strategy="median")),
     ("scaler", StandardScaler()),
     (
         "isolation_forest",

@@ -44,9 +44,42 @@ def test_required_columns_exist(clean_orders):
     assert required_columns.issubset(set(clean_orders.columns))
 
 
-def test_dataset_has_no_missing_values(clean_orders):
-    assert clean_orders.isnull().sum().sum() == 0
+def test_missing_values_are_preserved_only_in_expected_columns(clean_orders):
+    expected_missing_columns = {
+        "distance_km",
+        "prep_time_min",
+        "rider_load",
+        "weather",
+    }
 
+    missing_counts = clean_orders.isnull().sum()
+
+    actual_missing_columns = set(
+        missing_counts[missing_counts > 0].index
+    )
+
+    assert actual_missing_columns.issubset(expected_missing_columns)
+
+    assert missing_counts.drop(
+        labels=list(expected_missing_columns),
+        errors="ignore"
+    ).sum() == 0
+
+
+def test_expected_missing_values_exist(clean_orders):
+    expected_missing_columns = {
+        "distance_km",
+        "prep_time_min",
+        "rider_load",
+        "weather",
+    }
+
+    missing_counts = clean_orders.isnull().sum()
+
+    assert all(
+        missing_counts[column] > 0
+        for column in expected_missing_columns
+    )
 
 def test_order_ids_are_unique(clean_orders):
     assert clean_orders["order_id"].is_unique
