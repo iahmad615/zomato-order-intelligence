@@ -1,0 +1,3 @@
+Scenario,Selected Model,Test MAE,Test RMSE,Test R2,Features,Train Rows,Validation Rows,Test Rows,Model Path
+Scenario A - Order Placement ETA,Linear Regression,4.53415121934973,5.900934508419151,0.8252947008965632,13,6706,2236,2235,C:\Users\iahma\Desktop\zomato-order-intelligence\zomato-order-intelligence\models\eta_order_placement.joblib
+Scenario B - Updated ETA,Linear Regression,3.4702835819838938,4.745735662516967,0.8870017864671763,15,6706,2236,2235,C:\Users\iahma\Desktop\zomato-order-intelligence\zomato-order-intelligence\models\eta_updated.joblib

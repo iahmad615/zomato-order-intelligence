@@ -1,45 +1,99 @@
 
 from pathlib import Path
 
+import joblib
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import joblib
 
-from sklearn.model_selection import train_test_split
 from sklearn.compose import ColumnTransformer
-from sklearn.preprocessing import StandardScaler, OneHotEncoder
-from sklearn.pipeline import Pipeline
-from sklearn.impute import SimpleImputer
-
 from sklearn.dummy import DummyRegressor
-from sklearn.linear_model import LinearRegression
 from sklearn.ensemble import RandomForestRegressor
-
+from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import (
+    FunctionTransformer,
+    OneHotEncoder,
+    StandardScaler,
+)
+
+from src.features import build_features
+from xgboost import XGBRegressor
 
 
-# ==========================================
-# STEP 1: PROJECT PATHS AND DATA LOADING
-# ==========================================
+# =========================================================
+# STEP 1: PATHS AND CONFIGURATION
+# =========================================================
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+DATA_DIR = BASE_DIR / "data" / "processed"
 
-ORDERS_PATH = BASE_DIR / "data" / "processed" / "clean_orders.csv"
+ORDERS_PATH = DATA_DIR / "clean_orders.csv"
+PART_A_TRAIN_PATH = DATA_DIR / "train_orders.csv"
+PART_A_TEST_PATH = DATA_DIR / "test_orders.csv"
 RESTAURANTS_PATH = BASE_DIR / "data" / "restaurants.csv"
 
+MODEL_DIR = BASE_DIR / "models"
+REPORT_DIR = BASE_DIR / "docs" / "partB"
+
+MODEL_DIR.mkdir(parents=True, exist_ok=True)
+REPORT_DIR.mkdir(parents=True, exist_ok=True)
+
+RANDOM_STATE = 42
+TARGET_COLUMN = "delivery_time_min"
+
+print("=" * 65)
+print("PART B - ETA MODEL TRAINING")
+print("=" * 65)
+
+
+# =========================================================
+# STEP 2: LOAD PART A OFFICIAL SPLITS
+# =========================================================
+
 orders = pd.read_csv(ORDERS_PATH)
+part_a_train = pd.read_csv(PART_A_TRAIN_PATH)
+part_a_test = pd.read_csv(PART_A_TEST_PATH)
 restaurants = pd.read_csv(RESTAURANTS_PATH)
 
-print("========== ETA MODEL TRAINING ==========")
+train_ids = set(part_a_train["order_id"])
+test_ids = set(part_a_test["order_id"])
+
+if train_ids & test_ids:
+    raise ValueError("Part A train/test IDs overlap.")
+
+part_a_ids = train_ids | test_ids
+clean_ids = set(orders["order_id"])
+
+missing_ids = part_a_ids - clean_ids
+
+if missing_ids:
+    raise ValueError(
+        f"{len(missing_ids)} Part A order IDs are missing from clean_orders.csv."
+    )
+
+excluded_ids = clean_ids - part_a_ids
+
+print("\n========== PART A SPLIT AUDIT ==========")
+print("Part A training IDs:", len(train_ids))
+print("Part A testing IDs:", len(test_ids))
+print("Part A total IDs:", len(part_a_ids))
+print("Clean dataset IDs:", len(clean_ids))
+print("Records excluded from Part B:", len(excluded_ids))
 
 
-# ==========================================
-# STEP 2: MERGE RESTAURANT INFORMATION
-# ==========================================
+# =========================================================
+# STEP 3: MERGE RESTAURANT FEATURES
+# =========================================================
 
 restaurant_features = restaurants[
     ["restaurant_id", "avg_prep_min"]
-]
+].copy()
 
 df = orders.merge(
     restaurant_features,
@@ -48,34 +102,83 @@ df = orders.merge(
     validate="many_to_one"
 )
 
-print("\nMerged Dataset Shape:", df.shape)
-print("Missing Restaurant Prep Values:", df["avg_prep_min"].isnull().sum())
+print("\nMerged dataset:", df.shape)
+print("Missing restaurant prep values:", df["avg_prep_min"].isna().sum())
 
 
-# ==========================================
-# STEP 3: KEEP COMPLETED ORDERS
-# ==========================================
+# =========================================================
+# STEP 4: USE ONLY PART A ORDERS
+# =========================================================
+
+df = df[df["order_id"].isin(part_a_ids)].copy()
+
+if set(df["order_id"]) != part_a_ids:
+    raise ValueError("Part B dataset does not match Part A order IDs.")
 
 df = df[df["cancelled"] == 0].copy()
 
-print("\nCompleted Orders:", len(df))
+df["order_ts"] = pd.to_datetime(df["order_ts"], errors="coerce")
 
+df["order_hour"] = df["order_ts"].dt.hour
+df["order_day"] = df["order_ts"].dt.day
+df["order_month"] = df["order_ts"].dt.month
 
-# ==========================================
-# STEP 4: CREATE PEAK HOUR FEATURE
-# ==========================================
+df["is_weekend"] = (
+    df["order_ts"].dt.dayofweek >= 5
+).astype(int)
+
+df["time_of_day"] = pd.cut(
+    df["order_hour"],
+    bins=[-1, 5, 11, 16, 20, 23],
+    labels=["Night", "Morning", "Afternoon", "Evening", "Night"],
+    ordered=False
+).astype(str)
 
 df["is_peak_hour"] = (
     (df["order_hour"] >= 19) &
     (df["order_hour"] <= 21)
 ).astype(int)
 
+df = df.dropna(subset=[TARGET_COLUMN, "order_ts"]).copy()
 
-# ==========================================
-# STEP 5: DEFINE FEATURES AND TARGET
-# ==========================================
+eta_train_pool = df[df["order_id"].isin(train_ids)].copy()
+eta_test = df[df["order_id"].isin(test_ids)].copy()
 
-feature_columns = [
+if eta_train_pool.empty or eta_test.empty:
+    raise ValueError("ETA train or test partition is empty.")
+
+eta_train, eta_val = train_test_split(
+    eta_train_pool,
+    test_size=0.25,
+    random_state=RANDOM_STATE
+)
+
+print("\n========== ETA DATA SPLIT ==========")
+print("Part A train completed orders:", len(eta_train_pool))
+print("ETA training rows:", len(eta_train))
+print("ETA validation rows:", len(eta_val))
+print("Part A test completed orders:", len(eta_test))
+
+eta_train_ids = set(eta_train["order_id"])
+eta_val_ids = set(eta_val["order_id"])
+eta_test_ids = set(eta_test["order_id"])
+
+assert not (eta_train_ids & eta_val_ids)
+assert not (eta_train_ids & eta_test_ids)
+assert not (eta_val_ids & eta_test_ids)
+
+assert eta_train_ids | eta_val_ids == set(eta_train_pool["order_id"])
+assert eta_test_ids == set(eta_test["order_id"])
+
+print("ETA split ID overlap check: PASSED")
+
+
+# =========================================================
+# STEP 5: COMMON FEATURE DEFINITIONS
+# =========================================================
+
+base_features = [
+    "restaurant_id",
     "distance_km",
     "avg_prep_min",
     "weather",
@@ -86,15 +189,10 @@ feature_columns = [
     "order_day",
     "is_weekend",
     "order_month",
-    "time_of_day"
+    "time_of_day",
 ]
 
-target_column = "delivery_time_min"
-
-X = df[feature_columns].copy()
-y = df[target_column].copy()
-
-numerical_features = [
+base_numerical = [
     "distance_km",
     "avg_prep_min",
     "order_hour",
@@ -102,389 +200,295 @@ numerical_features = [
     "items",
     "order_day",
     "is_weekend",
-    "order_month"
+    "order_month",
+    "restaurant_frequency",
 ]
 
 categorical_features = [
     "weather",
     "city",
-    "time_of_day"
+    "time_of_day",
 ]
 
-print("\nFeature Count:", len(feature_columns))
-print("Target:", target_column)
+
+# =========================================================
+# STEP 6: MODEL FACTORIES
+# =========================================================
+
+def create_models():
+    return {
+        "Dummy Baseline": DummyRegressor(strategy="mean"),
+
+        "Linear Regression": LinearRegression(),
+
+        "Random Forest": RandomForestRegressor(
+            n_estimators=300,
+            max_features=0.8,
+            min_samples_leaf=3,
+            random_state=RANDOM_STATE,
+            n_jobs=-1,
+        ),
+
+        "XGBoost": XGBRegressor(
+            n_estimators=400,
+            max_depth=5,
+            learning_rate=0.05,
+            subsample=0.9,
+            colsample_bytree=0.9,
+            objective="reg:squarederror",
+            eval_metric="rmse",
+            tree_method="hist",
+            random_state=RANDOM_STATE,
+            n_jobs=-1,
+        ),
+    }
 
 
-# ==========================================
-# STEP 6: TRAIN / VALIDATION / TEST SPLIT
-# ==========================================
-
-X_temp, X_test, y_temp, y_test = train_test_split(
-    X,
-    y,
-    test_size=0.20,
-    random_state=42
-)
-
-X_train, X_val, y_train, y_val = train_test_split(
-    X_temp,
-    y_temp,
-    test_size=0.25,
-    random_state=42
-)
-
-print("\nTraining Shape:", X_train.shape)
-print("Validation Shape:", X_val.shape)
-print("Testing Shape:", X_test.shape)
-
-
-# ==========================================
-# STEP 7: PREPROCESSING
-# ==========================================
-
-numerical_pipeline = Pipeline(
-    steps=[
+def create_preprocessor(numerical_features):
+    numerical_pipeline = Pipeline([
         ("imputer", SimpleImputer(strategy="median")),
-        ("scaler", StandardScaler())
-    ]
-)
+        ("scaler", StandardScaler()),
+    ])
 
-categorical_pipeline = Pipeline(
-    steps=[
+    categorical_pipeline = Pipeline([
         ("imputer", SimpleImputer(strategy="most_frequent")),
-        ("encoder", OneHotEncoder(handle_unknown="ignore"))
-    ]
-)
+        ("encoder", OneHotEncoder(handle_unknown="ignore")),
+    ])
 
-preprocessor = ColumnTransformer(
-    transformers=[
+    return ColumnTransformer([
         ("num", numerical_pipeline, numerical_features),
-        ("cat", categorical_pipeline, categorical_features)
-    ]
-)
+        ("cat", categorical_pipeline, categorical_features),
+    ])
 
 
-# ==========================================
-# STEP 8: DEFINE MODELS
-# ==========================================
+def create_pipeline(model, numerical_features, freq_counts):
+    """Create complete feature-building and model pipeline."""
+    return Pipeline([
+        (
+            "feature_builder",
+            FunctionTransformer(
+                build_features,
+                kw_args={"freq_counts": freq_counts},
+                validate=False,
+            ),
+        ),
+        (
+            "preprocessor",
+            create_preprocessor(numerical_features),
+        ),
+        ("model", model),
+    ])
 
-models = {
-    "Dummy Baseline": DummyRegressor(strategy="mean"),
 
-    "Linear Regression": LinearRegression(),
+# =========================================================
+# STEP 7: SCENARIO TRAINING FUNCTION
+# =========================================================
 
-    "Random Forest": RandomForestRegressor(
-        n_estimators=300,
-        max_features=0.8,
-        min_samples_leaf=3,
-        random_state=42,
-        n_jobs=-1
+def run_scenario(
+    scenario_name,
+    feature_columns,
+    numerical_features,
+    model_filename,
+):
+    print("\n" + "=" * 60)
+    print(scenario_name)
+    print("=" * 60)
+
+    X_train = eta_train[feature_columns].copy()
+    y_train = eta_train[TARGET_COLUMN].copy()
+
+    X_val = eta_val[feature_columns].copy()
+    y_val = eta_val[TARGET_COLUMN].copy()
+
+    X_test = eta_test[feature_columns].copy()
+    y_test = eta_test[TARGET_COLUMN].copy()
+
+    print("Features:", len(feature_columns))
+    print("Train:", X_train.shape)
+    print("Validation:", X_val.shape)
+    print("Test:", X_test.shape)
+
+    freq_counts = X_train["restaurant_id"].value_counts().to_dict()
+
+    validation_results = []
+
+    for model_name, model in create_models().items():
+        print(f"\nTraining {model_name}...")
+
+        pipeline = create_pipeline(
+            model,
+            numerical_features,
+            freq_counts,
+        )
+
+        pipeline.fit(X_train, y_train)
+        predictions = pipeline.predict(X_val)
+
+        mae = mean_absolute_error(y_val, predictions)
+        rmse = np.sqrt(mean_squared_error(y_val, predictions))
+        r2 = r2_score(y_val, predictions)
+
+        validation_results.append({
+            "Scenario": scenario_name,
+            "Model": model_name,
+            "MAE": mae,
+            "RMSE": rmse,
+            "R2": r2,
+        })
+
+        print("Validation MAE:", round(mae, 3))
+        print("Validation RMSE:", round(rmse, 3))
+        print("Validation R2:", round(r2, 4))
+
+    comparison = pd.DataFrame(validation_results)
+    comparison = comparison.sort_values("MAE", ascending=True)
+
+    print("\n========== VALIDATION COMPARISON ==========")
+    print(comparison.round(4).to_string(index=False))
+
+    comparison.to_csv(
+        REPORT_DIR / f"{model_filename}_comparison.csv",
+        index=False,
     )
-}
 
+    best_model_name = comparison.iloc[0]["Model"]
+    print("\nSelected model:", best_model_name)
 
-# ==========================================
-# STEP 9: TRAIN AND VALIDATE MODELS
-# ==========================================
+    # Final training uses training + validation only.
+    X_train_full = pd.concat([X_train, X_val], axis=0)
+    y_train_full = pd.concat([y_train, y_val], axis=0)
 
-validation_results = []
-
-for model_name, model in models.items():
-
-    pipeline = Pipeline(
-        steps=[
-            ("preprocessor", preprocessor),
-            ("model", model)
-        ]
+    final_freq_counts = (
+        X_train_full["restaurant_id"].value_counts().to_dict()
     )
 
-    pipeline.fit(X_train, y_train)
+    final_pipeline = create_pipeline(
+        create_models()[best_model_name],
+        numerical_features,
+        final_freq_counts,
+    )
 
-    val_predictions = pipeline.predict(X_val)
+    final_pipeline.fit(X_train_full, y_train_full)
 
-    mae = mean_absolute_error(y_val, val_predictions)
+    # Final test evaluation.
+    test_predictions = final_pipeline.predict(X_test)
 
-    rmse = np.sqrt(mean_squared_error(y_val, val_predictions))
+    test_mae = mean_absolute_error(y_test, test_predictions)
+    test_rmse = np.sqrt(mean_squared_error(y_test, test_predictions))
+    test_r2 = r2_score(y_test, test_predictions)
 
-    r2 = r2_score(y_val, val_predictions)
+    print("\n========== FINAL TEST RESULTS ==========")
+    print("Scenario:", scenario_name)
+    print("Selected model:", best_model_name)
+    print("Test MAE:", round(test_mae, 3))
+    print("Test RMSE:", round(test_rmse, 3))
+    print("Test R2:", round(test_r2, 4))
 
-    validation_results.append({
-        "Model": model_name,
-        "MAE": mae,
-        "RMSE": rmse,
-        "R2": r2
-    })
+    # Preserve existing model output paths.
+    model_path = MODEL_DIR / model_filename
+    joblib.dump(final_pipeline, model_path)
 
-    print(f"\n{model_name}")
-    print("Validation MAE:", round(mae, 3))
-    print("Validation RMSE:", round(rmse, 3))
-    print("Validation R2:", round(r2, 3))
+    print("\nModel saved:", model_path)
+
+    if best_model_name == "XGBoost":
+        fitted_model = final_pipeline.named_steps["model"]
+
+        transformed_names = (
+            final_pipeline
+            .named_steps["preprocessor"]
+            .get_feature_names_out()
+        )
+
+        importance = pd.DataFrame({
+            "Feature": transformed_names,
+            "Importance": fitted_model.feature_importances_,
+        }).sort_values("Importance", ascending=False)
+
+        importance.to_csv(
+            REPORT_DIR / f"{model_filename}_feature_importance.csv",
+            index=False,
+        )
+
+        top_features = importance.head(15).sort_values("Importance")
+
+        plt.figure(figsize=(10, 7))
+        plt.barh(
+            top_features["Feature"],
+            top_features["Importance"],
+        )
+        plt.title(f"{scenario_name} - XGBoost Feature Importance")
+        plt.xlabel("Importance")
+        plt.tight_layout()
+
+        plt.savefig(
+            REPORT_DIR / f"{model_filename}_feature_importance.png",
+            dpi=200,
+        )
+        plt.close()
+
+    return {
+        "Scenario": scenario_name,
+        "Selected Model": best_model_name,
+        "Test MAE": test_mae,
+        "Test RMSE": test_rmse,
+        "Test R2": test_r2,
+        "Features": len(feature_columns) + 1,
+        "Train Rows": len(X_train),
+        "Validation Rows": len(X_val),
+        "Test Rows": len(X_test),
+        "Model Path": str(model_path),
+    }
 
 
-# ==========================================
-# STEP 10: MODEL COMPARISON
-# ==========================================
+# =========================================================
+# STEP 8: SCENARIO A - ORDER PLACEMENT ETA
+# =========================================================
 
-comparison_df = pd.DataFrame(validation_results)
-
-comparison_df = comparison_df.sort_values(
-    by="MAE",
-    ascending=True
+scenario_a_results = run_scenario(
+    scenario_name="Scenario A - Order Placement ETA",
+    feature_columns=base_features,
+    numerical_features=base_numerical,
+    model_filename="eta_order_placement.joblib",
 )
 
-print("\n========== VALIDATION MODEL COMPARISON ==========")
-print(comparison_df.to_string(index=False))
 
+# =========================================================
+# STEP 9: SCENARIO B - UPDATED ETA
+# =========================================================
 
-# ==========================================
-# STEP 11: SELECT BEST MODEL
-# ==========================================
-
-best_model_name = comparison_df.iloc[0]["Model"]
-
-print("\nBest Model Based on Validation MAE:", best_model_name)
-
-
-print("\n========== VALIDATION COMPLETED ==========")
-
-# ==========================================
-# STEP 12: FINAL TEST SET EVALUATION
-# ==========================================
-
-best_pipeline = Pipeline(
-    steps=[
-        ("preprocessor", preprocessor),
-        ("model", models[best_model_name])
-    ]
-)
-
-# Train the selected model on training + validation data
-X_train_full = pd.concat([X_train, X_val])
-y_train_full = pd.concat([y_train, y_val])
-
-best_pipeline.fit(X_train_full, y_train_full)
-
-# Evaluate once on untouched test data
-test_predictions = best_pipeline.predict(X_test)
-
-test_mae = mean_absolute_error(y_test, test_predictions)
-
-test_rmse = np.sqrt(
-    mean_squared_error(y_test, test_predictions)
-)
-
-test_r2 = r2_score(y_test, test_predictions)
-
-print("\n========== FINAL TEST RESULTS ==========")
-print("Selected Model:", best_model_name)
-print("Test MAE:", round(test_mae, 3))
-print("Test RMSE:", round(test_rmse, 3))
-print("Test R2:", round(test_r2, 3))
-
-print("\n========== ETA MODEL EVALUATION COMPLETED ==========")
-# ==========================================
-# SAVE SCENARIO A MODEL
-# ==========================================
-
-MODEL_DIR = BASE_DIR / "models"
-MODEL_DIR.mkdir(parents=True, exist_ok=True)
-
-scenario_a_model_path = MODEL_DIR / "eta_order_placement.joblib"
-
-joblib.dump(best_pipeline, scenario_a_model_path)
-
-print("\nScenario A model saved successfully!")
-print("Saved Path:", scenario_a_model_path)
-# ==========================================
-# SCENARIO B: UPDATED ETA MODEL
-# ==========================================
-
-print("\n========== SCENARIO B: UPDATED ETA ==========")
-
-# Add actual preparation time and rider workload
-scenario_b_features = feature_columns + [
+scenario_b_features = base_features + [
     "prep_time_min",
-    "rider_load"
+    "rider_load",
 ]
 
-X_b = df[scenario_b_features].copy()
-y_b = df[target_column].copy()
-
-numerical_features_b = numerical_features + [
+scenario_b_numerical = base_numerical + [
     "prep_time_min",
-    "rider_load"
+    "rider_load",
 ]
 
-categorical_features_b = categorical_features.copy()
-
-
-# ==========================================
-# TRAIN / VALIDATION / TEST SPLIT
-# ==========================================
-
-X_b_temp, X_b_test, y_b_temp, y_b_test = train_test_split(
-    X_b,
-    y_b,
-    test_size=0.20,
-    random_state=42
-)
-
-X_b_train, X_b_val, y_b_train, y_b_val = train_test_split(
-    X_b_temp,
-    y_b_temp,
-    test_size=0.25,
-    random_state=42
-)
-
-print("\nScenario B Feature Count:", len(scenario_b_features))
-print("Training Shape:", X_b_train.shape)
-print("Validation Shape:", X_b_val.shape)
-print("Testing Shape:", X_b_test.shape)
-
-
-# ==========================================
-# PREPROCESSING
-# ==========================================
-
-numerical_pipeline_b = Pipeline(
-    steps=[
-        ("imputer", SimpleImputer(strategy="median")),
-        ("scaler", StandardScaler())
-    ]
-)
-
-categorical_pipeline_b = Pipeline(
-    steps=[
-        ("imputer", SimpleImputer(strategy="most_frequent")),
-        ("encoder", OneHotEncoder(handle_unknown="ignore"))
-    ]
-)
-
-preprocessor_b = ColumnTransformer(
-    transformers=[
-        ("num", numerical_pipeline_b, numerical_features_b),
-        ("cat", categorical_pipeline_b, categorical_features_b)
-    ]
+scenario_b_results = run_scenario(
+    scenario_name="Scenario B - Updated ETA",
+    feature_columns=scenario_b_features,
+    numerical_features=scenario_b_numerical,
+    model_filename="eta_updated.joblib",
 )
 
 
-# ==========================================
-# TRAIN AND VALIDATE MODELS
-# ==========================================
+# =========================================================
+# STEP 10: FINAL SCENARIO COMPARISON
+# =========================================================
 
-models_b = {
-    "Dummy Baseline": DummyRegressor(strategy="mean"),
+scenario_comparison = pd.DataFrame([
+    scenario_a_results,
+    scenario_b_results,
+])
 
-    "Linear Regression": LinearRegression(),
+print("\n========== FINAL SCENARIO COMPARISON ==========")
+print(scenario_comparison.to_string(index=False))
 
-    "Random Forest": RandomForestRegressor(
-        n_estimators=300,
-        max_features=0.8,
-        min_samples_leaf=3,
-        random_state=42,
-        n_jobs=-1
-    )
-}
-
-validation_results_b = []
-
-for model_name, model in models_b.items():
-
-    pipeline_b = Pipeline(
-        steps=[
-            ("preprocessor", preprocessor_b),
-            ("model", model)
-        ]
-    )
-
-    pipeline_b.fit(X_b_train, y_b_train)
-
-    predictions_b = pipeline_b.predict(X_b_val)
-
-    mae_b = mean_absolute_error(y_b_val, predictions_b)
-
-    rmse_b = np.sqrt(
-        mean_squared_error(y_b_val, predictions_b)
-    )
-
-    r2_b = r2_score(y_b_val, predictions_b)
-
-    validation_results_b.append({
-        "Model": model_name,
-        "MAE": mae_b,
-        "RMSE": rmse_b,
-        "R2": r2_b
-    })
-
-    print(f"\n{model_name}")
-    print("Validation MAE:", round(mae_b, 3))
-    print("Validation RMSE:", round(rmse_b, 3))
-    print("Validation R2:", round(r2_b, 3))
-
-
-# ==========================================
-# SELECT BEST MODEL
-# ==========================================
-
-comparison_b = pd.DataFrame(validation_results_b)
-
-comparison_b = comparison_b.sort_values(
-    by="MAE",
-    ascending=True
+scenario_comparison.to_csv(
+    REPORT_DIR / "eta_scenario_comparison.csv",
+    index=False,
 )
 
-print("\n========== SCENARIO B COMPARISON ==========")
-print(comparison_b.to_string(index=False))
-
-best_model_b = comparison_b.iloc[0]["Model"]
-
-print("\nBest Scenario B Model:", best_model_b)
-
-
-# ==========================================
-# FINAL TEST EVALUATION
-# ==========================================
-
-X_b_train_full = pd.concat([X_b_train, X_b_val])
-y_b_train_full = pd.concat([y_b_train, y_b_val])
-
-final_pipeline_b = Pipeline(
-    steps=[
-        ("preprocessor", preprocessor_b),
-        ("model", models_b[best_model_b])
-    ]
-)
-
-final_pipeline_b.fit(X_b_train_full, y_b_train_full)
-
-test_predictions_b = final_pipeline_b.predict(X_b_test)
-
-test_mae_b = mean_absolute_error(
-    y_b_test, test_predictions_b
-)
-
-test_rmse_b = np.sqrt(
-    mean_squared_error(y_b_test, test_predictions_b)
-)
-
-test_r2_b = r2_score(
-    y_b_test, test_predictions_b
-)
-
-print("\n========== SCENARIO B FINAL TEST RESULTS ==========")
-print("Selected Model:", best_model_b)
-print("Test MAE:", round(test_mae_b, 3))
-print("Test RMSE:", round(test_rmse_b, 3))
-print("Test R2:", round(test_r2_b, 3))
-
-print("\n========== SCENARIO B COMPLETED ==========")
-# ==========================================
-# SAVE SCENARIO B MODEL
-# ==========================================
-
-scenario_b_model_path = MODEL_DIR / "eta_updated.joblib"
-
-joblib.dump(final_pipeline_b, scenario_b_model_path)
-
-print("\nScenario B model saved successfully!")
-print("Saved Path:", scenario_b_model_path)
+print("\n========== ETA TRAINING COMPLETED ==========")

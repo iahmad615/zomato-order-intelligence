@@ -1,0 +1,21 @@
+{
+    "dataset": "clean_orders.csv",
+    "sha256": "3300f694f77e6bda309f8b12a296d6db43e12664998283f087b6f876dd27284b",
+    "random_state": 42,
+    "development_rows": 8942,
+    "test_rows": 2235,
+    "models": [
+        "Linear Regression",
+        "KNN",
+        "Ridge",
+        "Lasso",
+        "ElasticNet"
+    ],
+    "experiments": [
+        "5-fold cross-validation",
+        "Random Forest OOB",
+        "Ridge GridSearchCV",
+        "Random Forest RandomizedSearchCV",
+        "XGBoost early stopping"
+    ]
+}

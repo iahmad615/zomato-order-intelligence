@@ -8,3 +8,6 @@ fastapi
 pydantic
 uvicorn
 httpx
+xgboost
+imbalanced-learn
+shap

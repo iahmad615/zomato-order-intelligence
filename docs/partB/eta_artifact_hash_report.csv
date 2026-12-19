@@ -1,0 +1,3 @@
+scenario,model_file,model_sha256,model_size_bytes,model_size_mb,test_dataset_sha256,test_rows,MAE,RMSE,R2
+Scenario A,eta_order_placement.joblib,1fb319684eb130cc0c2b60cdf9d371aebe99be4da326f76144a651dd320cd138,6778,0.0065,f933cf423e3e8b7ac8747b51e6759bc594c844b7da36c869f70d7d3c773fb93d,2235,4.531046,5.898116,0.825462
+Scenario B,eta_updated.joblib,41c825ab5729e890d652030be25983ac8c9acb710dd5eaacfc96ca945fdfbaff,6986,0.0067,f933cf423e3e8b7ac8747b51e6759bc594c844b7da36c869f70d7d3c773fb93d,2235,3.471182,4.742967,0.887134

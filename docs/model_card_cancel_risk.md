@@ -1,191 +1,222 @@
-
 # Cancellation Risk Prediction — Model Card
 
 ## 1. Model Overview
 
-**Project:** Zomato Order Intelligence  
-**Model Task:** Binary Classification  
-**Target Variable:** `cancelled`  
-**Prediction Point:** Order placement
+- **Project:** Zomato Order Intelligence
+- **Task:** Binary classification
+- **Target:** `cancelled`
+- **Prediction point:** Order placement
+- **Selected algorithm:** Logistic Regression
+- **Saved artifact:** `models/cancellation_model.joblib`
+- **Decision threshold:** 0.75
 
-The objective is to estimate the probability that an order may be cancelled using information available when the order is placed.
+The model estimates cancellation probability using information available when an order is placed.
+
+This project uses synthetic data and does not represent actual Zomato customer or operational records.
 
 ## 2. Dataset Information
 
-- **Dataset:** Synthetic food-delivery order data
-- **Source:** Project-generated dataset
-- **Cleaned Dataset:** `data/processed/clean_orders.csv`
-- **Total Records:** 11,975
-- **Total Features:** 21
-- **Missing Values:** 0
-- **Duplicate Rows:** 0
-- **Cancellation Rate:** Approximately 6.55%
+| Attribute | Value |
+|---|---:|
+| Cleaned records | 11,975 |
+| Features | 21 |
+| Cancelled orders | 784 |
+| Completed orders | 11,191 |
+| Cancellation rate | 6.55% |
+| Missing values after cleaning | 0 |
+| Duplicate rows after cleaning | 0 |
 
-**Important:** This project uses synthetic data and is not based on actual Zomato customer or operational records.
+The official Part A split contains 11,960 records. Fifteen clean records are excluded from the official split.
 
 ## 3. Feature Selection
 
 The model uses 12 features:
 
-- `city`
-- `items`
-- `order_value_inr`
-- `distance_km`
-- `weather`
-- `payment_mode`
-- `promo_used`
-- `order_hour`
-- `order_day`
-- `is_weekend`
-- `order_month`
-- `time_of_day`
+1. `city`
+2. `items`
+3. `order_value_inr`
+4. `distance_km`
+5. `weather`
+6. `payment_mode`
+7. `promo_used`
+8. `order_hour`
+9. `order_day`
+10. `is_weekend`
+11. `order_month`
+12. `time_of_day`
 
 ### Excluded Features
 
 - `cancelled`: Target variable.
-- `refund_issued`: Excluded because it leaks information about cancellation.
+- `refund_issued`: Potential target leakage.
 - `delivery_time_min`: Not available at order placement.
-- `order_id`, `customer_id`, `restaurant_id`: Identifiers that could encourage memorization.
+- `order_id`, `customer_id`, `restaurant_id`: Identifiers.
 - `order_ts`: Replaced by derived time features.
 - `prep_time_min`, `rider_load`: Not assumed to be available at prediction time.
 
 ## 4. Data Splitting
 
-The dataset was divided using stratified sampling:
+The official Part A split is used for the neural and classical model comparison.
 
-| Dataset | Records | Percentage |
-|---|---:|---:|
-| Training | 7,185 | 60% |
-| Validation | 2,395 | 20% |
-| Testing | 2,395 | 20% |
-| **Total** | **11,975** | **100%** |
+| Split | Records |
+|---|---:|
+| Training | 7,176 |
+| Validation | 2,392 |
+| Testing | 2,392 |
+| Total | 11,960 |
 
-Random state: `42`
+The split assignments are maintained in `docs/partB/cancellation_split_ids.csv`.
 
-The validation set was used for threshold selection. The test set was kept separate for final evaluation.
+The split audit verifies that there is no overlap between training, validation and testing order IDs.
 
 ## 5. Preprocessing
 
-### Numerical Features
-- StandardScaler
+The saved Logistic Regression pipeline contains:
 
-### Categorical Features
-- OneHotEncoder
-- `handle_unknown="ignore"`
+### Numerical preprocessing
+- Median imputation.
+- StandardScaler.
 
-The preprocessing pipeline was fitted only on training data. Validation and test data were transformed using the fitted preprocessor.
+### Categorical preprocessing
+- Most-frequent imputation.
+- OneHotEncoder.
+- `handle_unknown="ignore"`.
+
+Preprocessing is included inside the saved scikit-learn pipeline.
 
 ## 6. Models Evaluated
 
-### Baseline
-- DummyClassifier
-- Strategy: `most_frequent`
+The broader model comparison includes:
 
-### Logistic Regression
-- Class weighting: `balanced`
-- Used for cancellation probability estimation.
+- Dummy Classifier.
+- Logistic Regression.
+- Random Forest.
+- XGBoost.
+- SMOTE + XGBoost.
+- ADASYN + XGBoost.
 
-### Random Forest
-- Number of estimators: `300`
-- Class weighting: `balanced`
-- Maximum features: `sqrt`
-- Minimum samples per leaf: `3`
-- Random state: `42`
+Logistic Regression is retained in the current API artifact.
 
-## 7. Model Evaluation
+## 7. Model Comparison Experiment
 
-### Baseline Results
+The recorded comparison experiment produced the following results:
 
-- Accuracy: 0.9344
-- The baseline predicts every order as non-cancelled.
-- It fails to identify cancelled orders.
+| Model | Average Precision | ROC-AUC | Accuracy | F1 |
+|---|---:|---:|---:|---:|
+| Logistic Regression | 0.1800 | 0.7392 | 0.7069 | 0.2202 |
+| XGBoost | 0.1754 | 0.7345 | 0.9331 | 0.0909 |
+| SMOTE + XGBoost | 0.1664 | 0.7078 | 0.9327 | 0.0694 |
+| ADASYN + XGBoost | 0.1569 | 0.7043 | 0.9327 | 0.0694 |
+| Random Forest | 0.1500 | 0.7244 | 0.8842 | 0.2369 |
+| Dummy Baseline | 0.0652 | 0.5000 | 0.9348 | 0.0000 |
 
-### Logistic Regression Results
+These values belong to the recorded model-comparison experiment and should not be confused with the separate final saved-artifact evaluation.
 
-At the default threshold of 0.50:
+## 8. Threshold Selection and Business Cost
 
-| Metric | Score |
-|---|---:|
-| Accuracy | 0.7132 |
-| Precision (Cancellation) | 0.14 |
-| Recall (Cancellation) | 0.67 |
-| F1-score (Cancellation) | 0.23 |
-| Average Precision | 0.2570 |
-| ROC-AUC | 0.7774 |
+The saved cancellation model uses a decision threshold of **0.75**.
 
-### Random Forest Results
+The business-cost experiment assumes:
 
-At the default threshold of 0.50:
+- False Negative cost: ₹120.
+- False Positive cost: ₹15.
 
-| Metric | Score |
-|---|---:|
-| Accuracy | 0.8802 |
-| Precision (Cancellation) | 0.23 |
-| Recall (Cancellation) | 0.35 |
-| F1-score (Cancellation) | 0.28 |
-| Average Precision | 0.2112 |
-| ROC-AUC | 0.7569 |
+The estimated cost is calculated as:
 
-## 8. Threshold Selection
+`Total Cost = (False Negatives × 120) + (False Positives × 15)`
 
-The Logistic Regression decision threshold was evaluated using the validation dataset.
+### Recorded Business Cost Comparison
 
-The best F1-score among the tested thresholds was obtained at:
+| Threshold | False Negatives | False Positives | Estimated Cost |
+|---:|---:|---:|---:|
+| 0.55 | 64 | 503 | ₹15,225 |
+| 0.60 | 79 | 404 | ₹15,540 |
+| 0.65 | 91 | 306 | ₹15,510 |
+| 0.70 | 103 | 229 | ₹15,795 |
+| 0.75 | 112 | 152 | ₹15,720 |
+| 0.80 | 125 | 91 | ₹16,365 |
 
-**Selected Threshold: 0.65**
+Threshold 0.55 has the lowest estimated cost among the recorded candidates.
 
-Validation metrics at this threshold:
+However, the saved API artifact retains threshold 0.75. The cost comparison is an analytical experiment and does not automatically change the deployed model configuration.
 
-- Precision: 0.2031
-- Recall: 0.4204
-- F1-score: 0.2739
+## 9. Final Saved Model Configuration
 
-The threshold was selected using validation data, not test data.
+The saved artifact `models/cancellation_model.joblib` was inspected.
 
-## 9. Final Test Evaluation
+Its structure contains:
 
-Logistic Regression was evaluated on the untouched test set using the selected threshold of 0.65.
+- `pipeline`
+- `threshold`
+- `feature_columns`
 
-| Metric | Result |
-|---|---:|
-| Accuracy | 0.8547 |
-| Precision (Cancellation) | 0.21 |
-| Recall (Cancellation) | 0.46 |
-| F1-score (Cancellation) | 0.29 |
+Verified configuration:
 
-### Confusion Matrix
+| Property | Value |
+|---|---|
+| Algorithm | Logistic Regression |
+| Class weighting | balanced |
+| Maximum iterations | 1,500 |
+| Random state | 42 |
+| Threshold | 0.75 |
+| Input features | 12 |
 
-| | Predicted: Not Cancelled | Predicted: Cancelled |
-|---|---:|---:|
-| Actual: Not Cancelled | 1,975 | 263 |
-| Actual: Cancelled | 85 | 72 |
+The saved pipeline includes numerical and categorical preprocessing.
 
-The model identified 72 out of 157 cancelled orders in the test set.
+## 10. Neural Network Challenger
 
-However, 263 non-cancelled orders were incorrectly flagged as cancellation risks. This indicates limited precision and a significant false-positive rate.
+A PyTorch multilayer perceptron was evaluated separately using the shared Part A order IDs.
 
-## 10. Limitations
+The neural challenger achieved:
 
-- The dataset is synthetic and may not represent real-world delivery operations.
-- Cancellation examples are relatively rare, creating class imbalance.
-- Cancellation precision remains low.
-- The evaluation uses a random stratified split rather than a chronological split.
-- Real-world performance, calibration and operational impact have not been established.
-- The selected threshold is based on F1-score and does not yet account for business costs.
+- Average Precision: 0.2147
+- ROC-AUC: 0.7345
+- Recall: 0.3758
+- F1-score: 0.2885
 
-## 11. Future Improvements
+The neural model achieved higher recall but did not outperform Logistic Regression across all reported evaluation metrics.
 
-- Evaluate additional classification algorithms.
-- Explore cost-sensitive threshold selection.
+Detailed results are available in `reports/partB_neural_challenger.md`.
+
+## 11. Explainability and Monitoring
+
+Supporting analysis includes:
+
+- SHAP feature importance.
+- SHAP summary visualization.
+- XGBoost feature importance.
+- Cancellation threshold comparison.
+- Business-cost comparison.
+- Fairness evaluation by city.
+- Drift monitoring.
+
+Supporting files are stored in `docs/partB/`.
+
+## 12. Limitations
+
+- The dataset is synthetic.
+- Cancellation cases are relatively rare.
+- False positives and false negatives have different business implications.
+- Random splitting does not fully simulate future-period deployment.
+- Real-world probability calibration has not been established.
+- Business costs are illustrative assumptions.
+- Operational impact has not been validated on actual Zomato data.
+
+## 13. Future Improvements
+
 - Perform chronological validation.
-- Analyze feature importance and model explainability.
 - Evaluate probability calibration.
-- Monitor data drift and model performance.
-- Test on representative real-world data before considering deployment.
+- Reassess business-cost assumptions with operational evidence.
+- Monitor model performance and data drift.
+- Evaluate fairness across cities.
+- Validate on representative real-world data before production use.
 
-## 12. Conclusion
+## 14. Conclusion
 
-The cancellation prediction experiments demonstrate that class imbalance and threshold selection strongly affect model performance.
+Logistic Regression remains the current saved cancellation model in the project API.
 
-Logistic Regression achieved a higher Average Precision and ROC-AUC than Random Forest in the current experiment. At the default threshold of 0.50, its cancellation F1-score was 0.23. After selecting a threshold of 0.65 using validation data, its cancellation F1-score was 0.29 on the untouched test set.
-However, the model still produces a substantial number of false positives. It should therefore be treated as an experimental model rather than a production-ready cancellation prediction system.
+The saved artifact uses a threshold of 0.75 and 12 order-placement features.
+
+The project also evaluates alternative classifiers, resampling strategies, a neural-network challenger, explainability and business-cost trade-offs.
+
+The model should be treated as an experimental system trained on synthetic data, not as a validated production cancellation predictor.

@@ -1,153 +1,220 @@
-
-# ETA Prediction Model Card
+# ETA Prediction — Model Card
 
 ## 1. Model Overview
 
-- Project: Zomato Order Intelligence
-- Model task: Delivery time prediction (ETA)
-- Scenario: Order placement prediction
-- Selected model: Linear Regression
-- Dataset: Synthetic food delivery dataset
-- Target variable: delivery_time_min
+This model predicts estimated food delivery time in minutes for Zomato-style orders.
 
-The model estimates delivery time using information available at order placement.
+The project evaluates two ETA modelling scenarios:
 
-## 2. Dataset
+- **Scenario A — Order Placement:** predicts delivery time using information available at order placement.
+- **Scenario B — Updated ETA:** adds additional operational information, including preparation time and rider load.
 
-- Original cleaned dataset: 11,975 orders
-- Completed orders used: 11,191
-- Cancelled orders excluded: 784
-- Training samples: 6,714
-- Validation samples: 2,238
-- Test samples: 2,239
+The project uses a synthetic dataset generated with a deterministic random seed of 2026. Results represent offline evaluation, not guaranteed real-world delivery performance.
 
-Cancelled orders were excluded because their delivery-time values do not represent completed deliveries.
+## 2. Intended Use
 
-## 3. Features
+Potential uses include:
 
-The model uses 11 features:
+- Estimating delivery time for an order.
+- Supporting delivery-time planning.
+- Comparing ETA performance across cities and distance ranges.
+- Studying the effect of operational features on delivery-time predictions.
 
-- distance_km
-- avg_prep_min
-- weather
-- city
-- order_hour
-- is_peak_hour
-- items
-- order_day
-- is_weekend
-- order_month
-- time_of_day
+The model should be treated as a decision-support component, not a guaranteed delivery-time commitment.
 
-Restaurant average preparation time was joined using restaurant_id.
+## 3. Dataset
 
-Actual prep_time_min and rider_load were excluded because they may not be available at order placement.
+The project uses the processed order dataset:
 
-## 4. Models Compared
+- Clean orders: 11,975
+- Completed orders: 11,191
+- Cancelled orders: 784
+- Target: `delivery_time_min`
 
-Three regression models were evaluated:
+Cancelled orders are not suitable for supervised delivery-time regression and are excluded from ETA target modelling.
 
-1. Dummy Regressor (mean baseline)
-2. Linear Regression
-3. Random Forest Regressor
+The ETA experiment uses completed-order records and the project's documented train, validation and test split.
 
-## 5. Validation Results
+## 4. Feature Engineering
 
-| Model | MAE | RMSE | R2 |
-|---|---:|---:|---:|
-| Dummy Baseline | 11.489 | 14.670 | -0.000 |
-| Linear Regression | 4.696 | 6.128 | 0.825 |
-| Random Forest | 4.938 | 6.397 | 0.810 |
+The feature builder is implemented in `src/features.py`.
 
-Linear Regression was selected based on the lowest validation MAE.
+The function signature is:
 
-## 6. Final Test Results
+```python
+build_features(df, freq_counts)
+```
 
-Selected model: Linear Regression
+Restaurant frequency is calculated using training data and incorporated into the feature pipeline.
 
-- Test MAE: 4.484 minutes
-- Test RMSE: 5.848 minutes
-- Test R2: 0.823
+The feature builder also supports prediction requests where `restaurant_id` is not supplied by using the saved training-frequency information.
 
-The model achieved an average absolute prediction error of approximately 4.48 minutes on the held-out test dataset.
+### Scenario A — Order Placement
 
-## 7. Preprocessing
+Features:
 
-- Numerical features: median imputation and standard scaling.
-- Categorical features: most-frequent imputation and one-hot encoding.
-- Preprocessing was fitted within the training pipeline.
-- Unknown categorical values are handled using handle_unknown="ignore".
+- `distance_km`
+- `avg_prep_min`
+- `weather`
+- `city`
+- `order_hour`
+- `is_peak_hour`
+- `items`
+- `order_day`
+- `is_weekend`
+- `order_month`
+- `time_of_day`
 
-## 8. Limitations
+### Scenario B — Updated ETA
 
-- The dataset is synthetic, not actual Zomato operational data.
-- Evaluation used a random train/validation/test split.
-- Performance on real-world or future-period data may differ.
-- The model has not been tested in production.
-- ETA estimates may be affected by unexpected traffic, restaurant delays and operational changes.
+Scenario B extends the feature set with:
 
-## 9. Conclusion
+- `prep_time_min`
+- `rider_load`
 
-Linear Regression performed best among the evaluated models on validation data.
+These additional operational features provide information that may improve ETA estimation after order placement.
 
-Its final test MAE was 4.484 minutes, RMSE was 5.848 minutes and R2 was 0.823.
+## 5. Model Evaluation
 
-These results are promising for this synthetic dataset, but additional evaluation on real-world or time-based holdout data is necessary before production use.
-
-## 10. Model Status
-
-Scenario A (Order Placement ETA): Evaluated successfully.
-
-Scenario B (Updated ETA using actual preparation time and rider load): Evaluated successfully.
-
-## 11. Scenario B: Updated ETA Model
-
-Scenario B estimates delivery time after actual preparation time and rider workload become available.
-
-Additional features:
-
-- prep_time_min
-- rider_load
-
-Total features: 13
-
-The model uses the same completed-order dataset and train/validation/test split as Scenario A.
-
-## 12. Scenario B Validation Results
-
-| Model | MAE | RMSE | R2 |
-|---|---:|---:|---:|
-| Dummy Baseline | 11.489 | 14.670 | -0.000 |
-| Linear Regression | 3.636 | 4.929 | 0.887 |
-| Random Forest | 3.947 | 5.290 | 0.870 |
-
-Linear Regression was selected based on the lowest validation MAE.
-
-## 13. Scenario B Final Test Results
-
-Selected model: Linear Regression
-
-- Test MAE: 3.506 minutes
-- Test RMSE: 4.709 minutes
-- Test R2: 0.886
-
-## 14. Scenario Comparison
+The latest artifact audit produced the following test results.
 
 | Metric | Scenario A | Scenario B |
 |---|---:|---:|
-| Features | 11 | 13 |
-| Test MAE | 4.484 | 3.506 |
-| Test RMSE | 5.848 | 4.709 |
-| Test R2 | 0.823 | 0.886 |
+| Test rows | 2,235 | 2,235 |
+| MAE | 4.5310 min | 3.4712 min |
+| RMSE | 5.8981 min | 4.7430 min |
+| R² | 0.8255 | 0.8871 |
 
-Scenario B reduced test MAE by approximately 21.8% compared with Scenario A.
+Scenario B reduces test MAE by approximately **23.4%** compared with Scenario A.
 
-This improvement demonstrates the value of actual preparation time and rider workload information in the synthetic dataset.
+Scenario B also achieves a higher R² and lower RMSE in this evaluation.
 
-## 15. Updated Model Status
+## 6. Advanced Model Experiments
 
-- Scenario A (Order Placement ETA): Evaluated successfully.
-- Scenario B (Updated ETA): Evaluated successfully.
-- Best model in both scenarios: Linear Regression.
+The advanced experiment workflow evaluates multiple regression approaches.
 
-Both scenarios require further validation on real-world and time-based holdout data before production use.
+Models and techniques include:
+
+- Linear Regression
+- K-Nearest Neighbours
+- Ridge Regression
+- Lasso Regression
+- ElasticNet
+- Random Forest with OOB evaluation
+- Ridge Grid Search
+- Random Forest Randomized Search
+- XGBoost with early stopping
+
+### Advanced experiment comparison
+
+| Model | Test MAE | Test RMSE | Test R² |
+|---|---:|---:|---:|
+| Lasso | 4.5328 | 5.8981 | 0.8255 |
+| ElasticNet | 4.5332 | 5.8991 | 0.8254 |
+| Ridge Grid Search | 4.5335 | 5.9004 | 0.8253 |
+| Ridge | 4.5335 | 5.9004 | 0.8253 |
+| Linear Regression | 4.5342 | 5.9009 | 0.8253 |
+| XGBoost Early Stopping | 4.6389 | 5.9859 | 0.8202 |
+| Random Forest Randomized Search | 4.7364 | 6.0999 | 0.8133 |
+| Random Forest OOB | 4.7837 | 6.1655 | 0.8093 |
+| KNN | 6.0103 | 7.7412 | 0.6993 |
+
+These are Scenario A advanced comparison results. They are reported separately from the Scenario B artifact audit.
+
+The advanced experiments did not overwrite the existing API model artifacts.
+
+## 7. Cross-Validation and Hyperparameter Tuning
+
+The advanced workflow includes:
+
+- Five-fold cross-validation for the evaluated baseline regression models.
+- Ridge Regression Grid Search.
+- Random Forest Randomized Search.
+- Random Forest out-of-bag evaluation.
+- XGBoost early stopping using validation data.
+
+Search results and experiment outputs are saved under:
+
+`reports/eta_advanced/`
+
+## 8. Residual Analysis
+
+Residual analysis is performed to understand prediction errors across different operating conditions.
+
+Generated reports:
+
+- `docs/partB/eta_residuals_by_city.csv`
+- `docs/partB/eta_residuals_by_distance.csv`
+
+These reports support analysis of whether ETA errors vary by city or delivery-distance group.
+
+## 9. Reproducibility and Artifact Integrity
+
+The project records experiment information and dataset hashes.
+
+Relevant outputs:
+
+- `experiments/experiment_log.csv`
+- `docs/partB/eta_artifact_hash_report.csv`
+- `reports/eta_advanced/experiment_log.json`
+
+The artifact audit records model file hashes and sizes to support reproducibility and integrity checks.
+
+## 10. Saved Model Artifacts
+
+The project maintains the following ETA artifacts:
+
+- `models/eta_order_placement.joblib`
+- `models/eta_updated.joblib`
+- `models/eta_pipeline.joblib`
+
+The advanced experiment workflow is kept separate from the existing API artifacts.
+
+Model files should only be replaced after evaluation and compatibility checks.
+
+## 11. API Integration
+
+The project exposes ETA prediction through the FastAPI endpoint:
+
+`POST /predict/eta`
+
+The deployed API is available at:
+
+`https://zomato-order-intelligence.onrender.com`
+
+Interactive API documentation:
+
+`https://zomato-order-intelligence.onrender.com/docs`
+
+The API validates request inputs and returns an ETA prediction.
+
+Deployment availability confirms that the service is hosted; it does not establish production-grade accuracy on real customer orders.
+
+## 12. Limitations
+
+- The dataset is synthetic and may not represent real-world Zomato operations.
+- Real delivery times can be affected by traffic, restaurant delays, rider availability and unexpected events.
+- Scenario B uses additional operational information that may not be available at initial order placement.
+- Offline metrics do not guarantee the same performance in live conditions.
+- Performance should be monitored when the model is used with new data.
+
+## 13. Future Improvements
+
+Potential improvements include:
+
+- Evaluation on real-world delivery data.
+- Time-based validation using chronological order history.
+- Monitoring prediction errors over time.
+- Additional traffic and restaurant workload features.
+- Periodic model retraining after drift evaluation.
+- Calibration of ETA uncertainty and prediction intervals.
+
+## 14. Conclusion
+
+The ETA experiments demonstrate that feature availability has a meaningful impact on delivery-time prediction.
+
+Scenario A achieves a test MAE of 4.5310 minutes, while Scenario B achieves a lower test MAE of 3.4712 minutes.
+
+The project also includes cross-validation, hyperparameter tuning, residual analysis, experiment tracking and artifact integrity reporting.
+
+The existing API model artifacts remain separate from the advanced comparison experiments.

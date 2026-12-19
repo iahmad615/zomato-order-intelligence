@@ -1,0 +1,12 @@
+
+services:
+  zomato-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: zomato-order-intelligence
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./logs:/app/logs
+    restart: unless-stopped

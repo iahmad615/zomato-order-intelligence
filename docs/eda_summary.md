@@ -1,167 +1,136 @@
-Zomato Order Intelligence
+# Zomato Order Intelligence — Exploratory Data Analysis
 
-Exploratory Data Analysis (EDA)
+## 1. Overview
 
-1. Project Overview
+This report summarizes the Exploratory Data Analysis (EDA) performed for the Zomato Order Intelligence capstone project.
 
-Zomato Order Intelligence is a data analytics and machine learning capstone project focused on understanding food delivery order patterns, identifying data quality issues, and developing intelligent analytical solutions.
+The project uses a synthetic food-delivery dataset generated with a deterministic random seed of 2026. The findings do not represent actual Zomato production data.
 
-This project uses a synthetic dataset generated using Python to simulate food delivery operations.
+## 2. Dataset Overview
 
-2. Dataset Overview
-
-The main dataset used for EDA is "orders.csv".
-
-- Total Records: 12,400
-- Total Columns: 16
-- Unique Order IDs: 12,000
-- Duplicate Order IDs: 400
-- Data Type: CSV
-3. Data Quality Findings
-
-The initial dataset analysis identified several data quality issues:
-
-3.1 Missing Values
-
-Column| Missing Records
-distance_km| 493
-prep_time_min| 376
-rider_load| 376
-weather| 246
-
-The remaining columns contain no missing values.
-
-3.2 Duplicate Records
-
+- Original records: 12,400
+- Original columns: 16
 - Exact duplicate rows: 400
-- Duplicate order IDs: 400
-- Total records: 12,400
-- Unique order IDs: 12,000
+- Raw missing cells: 1,491
+- Records after duplicate removal: 12,000
+- Final cleaned records: 11,960
+- Final feature columns: 21
 
-3.3 Invalid Values
-
-- Zero-item records: 25
-- Negative distance records: 15
-- Negative preparation times: 0
-- Negative delivery times: 0
-
-3.4 Date-Time Validation
-
-- Invalid date records: 0
-- Minimum date: 2026-01-01 11:03:00
-- Maximum date: 2026-12-04 23:30:00
-
-All date-time records were successfully parsed during validation.
-4. Statistical Analysis
-
-4.1 Order Value Analysis
-
-- Average order value: ₹1,021.85
-- Median order value: ₹710
-- Minimum order value: ₹60
-- Maximum order value: ₹39,937
-- Potential outliers identified using the IQR method: 163
-
-High-value orders were further investigated. Many contained a large number of items, so they may represent legitimate group orders rather than data errors.
-
-4.2 Delivery Time Analysis
-
-- Average delivery time: 53.86 minutes
-- Median delivery time: 52 minutes
-- Minimum delivery time: 15.2 minutes
-- Maximum delivery time: 146 minutes
-
-4.3 Cancellation and Refund Analysis
-
-- Overall cancellation rate: 6.58%
-- Overall refund rate: 7.61%
-
-All cancelled orders in this synthetic dataset were associated with refunds.
-
-These findings describe the generated dataset and do not represent actual Zomato business statistics.
-5. City, Payment and Weather Analysis
-
-5.1 City Analysis
-
-The original dataset contained 21 different city name variations due to inconsistent capitalization, spacing and naming.
-
-After normalization, five standard city names were identified:
-
+Five standardized cities:
 - Bengaluru
 - Delhi
 - Hyderabad
 - Mumbai
 - Pune
 
-5.2 Payment Mode Analysis
+## 3. Data Quality Findings
 
-Payment Mode| Orders| Cancellation Rate
-Card| 2,490| 4.98%
-COD| 2,379| 13.58%
-UPI| 6,363| 5.06%
-Wallet| 1,168| 4.02%
+Initial data-quality issues included:
 
-COD had the highest cancellation rate among the payment modes.
+- Missing distance, preparation time, rider load and weather values.
+- 400 exact duplicate records.
+- 15 negative-distance records.
+- 25 zero-item records.
+- Inconsistent city and categorical values.
 
-5.3 Weather Analysis
+Cleaning and validation are documented in `reports/partA_data_audit.md`.
 
-Weather| Orders| Avg Delivery Time| Cancellation Rate
-Clear| 8,535| 51.45 min| 6.01%
-Heavy Rain| 971| 65.52 min| 14.62%
-Rain| 2,648| 57.30 min| 5.66%
+## 4. Train-Test Data
 
-Heavy rain orders showed higher average delivery times and cancellation rates.
+The cleaned dataset was split using stratified sampling:
 
-These are observed associations in synthetic data and should not be interpreted as proof of causation.
-6. Promo Code Analysis
+| Dataset | Rows | Columns |
+|---|---:|---:|
+| Training | 9,568 | 21 |
+| Testing | 2,392 | 21 |
 
-Promo Used| Orders| Average Order Value| Cancellation Rate
-No (0)| 8,684| ₹991.77| 7.57%
-Yes (1)| 3,716| ₹1,092.15| 4.28%
+Imputation statistics were learned from training data and applied to both datasets.
 
-Orders with promotional offers showed a higher average order value and a lower cancellation rate in this synthetic dataset.
+The final imputed datasets contain zero missing cells and zero duplicate rows.
 
-This observation does not establish that promotions caused these differences.
+## 5. Numerical Descriptive Statistics
 
-7. Key EDA Insights
+EDA was performed exclusively on the imputed training dataset.
 
-The exploratory analysis revealed the following findings:
+| Metric | Order value (INR) | Distance (km) | Delivery time (min) |
+|---|---:|---:|---:|
+| Mean | 1,017.11 | 4.15 | 53.92 |
+| Standard deviation | 2,708.49 | 2.71 | 14.56 |
+| Minimum | 60.00 | 0.40 | 19.20 |
+| Median | 712.00 | 3.56 | 52.10 |
+| Maximum | 39,937.00 | 18.00 | 127.10 |
 
-1. The dataset contains 12,400 records and 16 columns.
-2. There are 400 extra duplicate records.
-3. Missing values were found in distance, preparation time, rider load and weather.
-4. Twenty-five records contain zero items.
-5. Fifteen records contain negative distance values.
-6. Order value contains potential outliers that require further investigation.
-7. COD orders have a higher cancellation rate than other payment modes.
-8. Heavy rain is associated with longer delivery times in the dataset.
-9. City names require standardization.
-10. All date-time records passed the initial validation check.
-8. Conclusion
+## 6. Skewness Analysis
 
-The exploratory data analysis provided a detailed understanding of the synthetic food delivery dataset.
+The log1p transformation was evaluated to understand changes in feature distributions.
 
-It identified important data quality issues, including duplicate records, missing values, invalid distances, zero-item orders and inconsistent city names.
+| Feature | Original skewness | Log1p skewness |
+|---|---:|---:|
+| Order value | 10.5778 | 0.6741 |
+| Distance | 1.3070 | -0.0410 |
+| Preparation time | 0.1111 | -0.9414 |
+| Rider load | 0.7053 | -0.4521 |
+| Delivery time | 0.7173 | -0.0730 |
 
-The analysis also highlighted useful patterns related to order value, delivery time, cancellation rates, payment methods, weather conditions and promotional offers.
+Order value and distance showed substantial reductions in skewness. Preparation time became more negatively skewed, demonstrating why transformations should be evaluated feature-wise.
 
-The findings will help guide the next stages of the Zomato Order Intelligence project.
+## 7. Correlation Analysis
 
-9. Next Steps
+Top three numerical Pearson correlations:
 
-The following tasks will be performed in the next development phase:
+| Feature pair | Correlation |
+|---|---:|
+| Distance and delivery time | 0.7820 |
+| Preparation time and delivery time | 0.3703 |
+| Rider load and delivery time | 0.1915 |
 
-1. Remove duplicate records from a separate working dataset.
-2. Handle missing and invalid values.
-3. Standardize date-time and categorical columns.
-4. Investigate and handle potential outliers.
-5. Perform feature engineering.
-6. Prepare clean data for machine learning models.
+Distance showed the strongest positive linear association with delivery time.
 
----
+These relationships are associations, not proof of causation.
 
-Project: Zomato Order Intelligence
+## 8. City-wise Numerical Analysis
 
-Phase: Day 1 – Exploratory Data Analysis
+A NumPy matrix was generated from city-wise average values.
 
-Status: EDA Completed
+- Dimensions: 5 × 3
+- Rows: Five standardized cities
+- Columns: Order value, distance and delivery time
+- All values finite: True
+
+Pandas and NumPy calculations were independently compared. The maximum absolute difference was approximately 7.11e-15, and `np.allclose()` returned True.
+
+## 9. Data Quality Audit
+
+The final training dataset contains:
+
+| Metric | Result |
+|---|---:|
+| Rows | 9,568 |
+| Columns | 21 |
+| Missing cells | 0 |
+| Duplicate rows | 0 |
+| Unique cities | 5 |
+| Unique restaurants | 240 |
+
+A column-level data-quality report is available at `docs/partA_data_quality.csv`.
+
+## 10. Visualizations
+
+The following training-data visualizations were generated:
+
+1. `partA_delivery_time_distribution.png`
+2. `partA_order_value_distribution.png`
+3. `partA_city_delivery_time.png`
+4. `partA_correlation_matrix.png`
+
+All images are stored in the `docs/` directory.
+
+## 11. Conclusion
+
+The EDA identified important data-quality issues and examined numerical distributions, skewness, correlations and city-wise patterns.
+
+Distance had the strongest positive correlation with delivery time. Log transformation reduced skewness for several numerical features, although its effect varied across columns.
+
+All final EDA calculations used training data only to prevent test-data leakage.
+
+For the complete statistical audit, cleaning details and hypothesis tests, refer to `reports/partA_data_audit.md`.

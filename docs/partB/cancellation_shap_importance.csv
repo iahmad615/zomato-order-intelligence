@@ -1,0 +1,25 @@
+Feature,Mean Absolute SHAP
+num__distance_km,0.49968106
+num__order_value_inr,0.47372073
+cat__payment_mode_cod,0.42372915
+num__promo_used,0.2835721
+cat__weather_heavy_rain,0.18909186
+num__order_hour,0.10083744
+num__order_day,0.08991924
+num__order_month,0.07942531
+cat__city_Mumbai,0.07615374
+num__items,0.071232565
+cat__payment_mode_upi,0.028853362
+cat__city_Delhi,0.028712207
+cat__payment_mode_wallet,0.028547911
+cat__payment_mode_card,0.026109492
+cat__city_Pune,0.023348786
+cat__time_of_day_Evening,0.022671835
+cat__weather_rain,0.018517893
+cat__time_of_day_Afternoon,0.0143131865
+cat__city_Hyderabad,0.010799355
+cat__city_Bengaluru,0.009752017
+cat__weather_clear,0.006317084
+cat__time_of_day_Morning,0.0051260013
+cat__time_of_day_Night,0.004294136
+num__is_weekend,0.0024381746

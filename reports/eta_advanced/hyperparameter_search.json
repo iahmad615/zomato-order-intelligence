@@ -1,0 +1,13 @@
+{
+    "Ridge best parameters": {
+        "model__alpha": 10.0
+    },
+    "Ridge best CV MAE": 4.610792801698141,
+    "Random Forest best parameters": {
+        "model__n_estimators": 250,
+        "model__min_samples_leaf": 3,
+        "model__max_features": 0.6,
+        "model__max_depth": 10
+    },
+    "Random Forest best CV MAE": 4.766435114936729
+}
